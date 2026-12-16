@@ -1,0 +1,4 @@
+# Preserve exact bytes from the 2.1.4 source kit on every operating system.
+game/** -text
+assets/** -text
+ASSETS.md text eol=lf

@@ -1,0 +1,6 @@
+.godot/
+build/
+*.p12
+*.jks
+*.keystore
+.env
