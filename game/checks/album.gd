@@ -53,7 +53,7 @@ func run():
   return
  create()
  check(h.saved_films.is_empty(),"no pre-made sequences")
- var solutions=Routes.RUNS+Encore.CASES
+ var solutions=Routes.RUNS+Encore.CASES+preload("res://checks/voyage_routes.gd").CASES
  for row in solutions:
   h.load_chapter(row[1])
   for shot in row[3]:
@@ -62,12 +62,12 @@ func run():
   check(h.g.won,row[0]+" solved")
   check(h.saved_films.has(h.level) and h.saved_films[h.level].size()==h.best[h.level],row[0]+" best")
   check(Reel.read(h.level,h.RULESET,h.best[h.level])==h.saved_films[h.level],"serialized")
- check(h.saved_films.size()==12 and h.Trails.count_marks(h.awards)==21,"all real achievements")
+ check(h.saved_films.size()==32 and h.Trails.count_marks(h.awards)==46,"all real achievements")
  h.queue_free()
  for wait_frame in 5:await process_frame
  create()
  h.hud.measure_override=280.
- check(h.saved_films.size()==12,"re-open")
+ check(h.saved_films.size()==32,"re-open")
  h.load_chapter(1)
  h.start_shot(Vector2(0.,.41372317))
  rest()
@@ -82,9 +82,9 @@ func run():
  tap("scores")
  await frames("01-archive")
  check(h.panel=="scores","my best")
- for i in 12:
-  if i==8:
-   tap("switchtab")
+ for i in 32:
+  if i>0 and i%8==0:
+   tap("page_"+str(floori(i*.125)))
    await frames("03-encore")
   tap("best_%d"%i)
   await frames("02-first" if i==0 else "")
@@ -133,8 +133,9 @@ func run():
  h.queue_free()
  for wait_frame in 5:await process_frame
  create()
- check(not h.saved_films.has(1) and h.best[1]==2 and h.Trails.count_marks(h.awards)==21,"bad film only")
- check(h.g.bridge_open and h.g.turn==1,"still resumed")
+ check(not h.saved_films.has(1) and h.best[1]==2 and h.Trails.count_marks(h.awards)==46,"bad film only")
+ check(h.g.bridge_open and h.g.turn==1 and h.panel=="home","still resumed")
+ h.click("start")
  h.start_shot(Vector2(-1.28,0.))
  rest()
  check(h.saved_films.has(1) and h.saved_films[1].size()==2,"matching score restores missing film")

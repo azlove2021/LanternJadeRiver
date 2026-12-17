@@ -1,9 +1,5 @@
-# 灯游记 2.2.1 素材索引
+# 灯游记 2.3.0 素材索引
 
-本目录按沿用的分类展示素材。原图、着色器、字体、音频随 [Godot 源码](../game/) 一并归档；[来源与授权](../game/docs/PROVENANCE.md) 及 [字体许可](fonts/OFL-MaShanZheng.txt) 同时保留。分目录展示品与工程原件逐字节对应，见 [清单](manifest.csv) 和 [SHA-256](SHA256SUMS.txt)。
+本目录按类别展示 53 项原画、字体、音效等资源，其字节与本版 [Godot 工程](../game/) 中的对应文件一致。逐项来源和校验值见 [素材清单](manifest.csv) 与 [SHA-256](SHA256SUMS.txt)。
 
-新增金币球皮：
-
-- [雪鹤](marbles/skin5.png)
-- [星槎](marbles/skin6.png)
-- [流萤](marbles/skin7.png)
+[来源与授权](../game/docs/PROVENANCE.md) · [字体许可](fonts/OFL-MaShanZheng.txt) · [毛笔字体](fonts/RiverBrush.ttf) · [正文字体许可](fonts/OFL-RiverText.txt)

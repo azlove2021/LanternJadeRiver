@@ -20,6 +20,8 @@ var hearts=[0,0]
 var sums=[0,0]
 var ledger=[]
 var sandbox=false
+var network=false
+var local_side=0
 var offset=0
 var seeds=[0,0]
 func preset(at,totals):
@@ -56,7 +58,7 @@ static func board_for(i):
   [Vector2(-3.41,1.65),[Vector3(-1.68,.79,.46),Vector3(1.68,-.79,.46),Vector3(.78,1.55,.30),Vector3(-.78,-1.55,.30)]]][i]
  var stones=[]
  for b in layout[1]:stones.append({"at":Vector2(b.x,b.y),"r":b.z})
- return {"id":20+i,"art":THEMES[i],"name":ARENAS[i],"moon":true,
+ return {"id":100+i,"art":THEMES[i],"name":ARENAS[i],"moon":true,
   "start":layout[0],"beads":[{"at":-layout[0],"color":1,"kind":"red"}],
   "goals":[],"bumpers":stones,"water":[]}
 func setup():

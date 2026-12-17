@@ -2,6 +2,9 @@ extends Node3D
 ## Input orchestrator. No physics in UI, no velocity sampled from a release.
 const BestReel=preload("res://BestReel.gd")
 var archive=null
+var lan=preload("res://LanTable.gd").new(self)
+const LanMatch=preload("res://LanDuel.gd")
+var nav=preload("res://RiverNav.gd").new(self)
 var shop=preload("res://Shop.gd").new(self)
 var landscape=0
 var pristine=false
@@ -56,7 +59,7 @@ const HUD=preload("res://RiverHUD.gd")
 const Trails=preload("res://TrailLevels.gd")
 const BACK=preload("res://art/riverland.png")
 const SCENES=["res://art/riverland.png","res://art/rainfall.png","res://art/lanterns.png","res://art/moon.png"]
-const THEME=[0,1,2,0,3,1,3,2,0,1,3,2]
+const THEME=[0,1,2,0,3,1,3,2,0,1,3,2,0,3,2,1,1,0,3,2,3,1,0,2,0,1,3,2,1,2,3,2]
 const TRAVELS=[.147,Palm.TRAVEL,.23]
 const PRESS_LABEL=["短拉","标准","精细"]
 const TONES=[1.,1.12246,1.25992,1.4983,1.68179,2.]
@@ -87,6 +90,9 @@ var panel="play":
    hud.hitmap.clear()
    hud.queue_redraw()
   panel=value
+  if land!=null and nav!=null:
+   land.visible=not nav.concealed(value)
+   if bg!=null:bg.visible=land.visible
 var returned_panel="play"
 var t=0.
 var carry=0.
@@ -193,12 +199,14 @@ func act_on_inlay():
  if inspected<0 or inspected>=INLAYS.size():return
  if inspected>last_available():
   var task=Trails.pending(awards,best,level)
-  if not task.is_empty():encore=int(task.id)>=STORY
+  if not task.is_empty():
+   encore=int(task.id)>=STORY
+   nav.set_page(floori(int(task.id)/8.))
   panel="seals"
   return
  if not set_inlay(inspected):return
  if sound_on:burst_audio("clear",1.02+equipped*.06,-12.)
- panel=returned_panel
+ panel=cabinet_return
  if panel=="play":present("已戴上「"+INLAYS[equipped]+"」 · 只换花纹，手感不变",1.6)
 func _ready():
  if OS.get_name()=="Android":DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
@@ -252,8 +260,10 @@ func _ready():
  get_viewport().size_changed.connect(resize)
  var next=clampi(int(config.get_value("trail","resume",0)),0,boards.size()-1)
  if not resume_run():load_chapter(next)
+ nav.title()
  if DisplayServer.get_name()!="headless":call_deferred("preload_art")
 func _exit_tree():
+ lan.reset_session()
  collect_art()
  if music_blend and music_blend.is_valid():music_blend.kill()
  if menu_melody!=null:
@@ -405,7 +415,7 @@ func resume_run():
 func write_progress(for_duel=false):
  if not trial.is_empty():return false
  if for_duel:
-  if duel==null or duel.sandbox or duel.stage!="reveal" or duel.round_no!=3 or duel.ledger.size()!=4 or duel.strikes.size()!=16:return false
+  if duel==null or duel.network or duel.sandbox or duel.stage!="reveal" or duel.round_no!=3 or duel.ledger.size()!=4 or duel.strikes.size()!=16:return false
  elif duel!=null:return false
  var next_profile=ConfigFile.new()
  if not config.get_sections().is_empty():
@@ -416,6 +426,8 @@ func write_progress(for_duel=false):
   for i in best.size():
    next_profile.set_value("result",str(i),best[i])
    next_profile.set_value("awards",str(i),awards[i])
+  next_profile.set_value("trail","size",boards.size())
+  next_profile.set_value("trail","begun",nav.visited or config.get_value("trail","begun",false) or best.max()>0)
   next_profile.set_value("touch","left",left_hand)
   next_profile.set_value("touch","pearl",equipped)
   next_profile.set_value("touch","quiet_motion",parked.get("quiet",quiet_motion) if for_duel else quiet_motion)
@@ -427,7 +439,7 @@ func write_progress(for_duel=false):
   next_profile.set_value("sound","vibration",vibration)
   next_profile.set_value("sound","on",sound_on)
   next_profile.set_value("sound","music",music_on)
-  next_profile.set_value("trail","resume",level+1 if not for_duel and g.won and level+1<boards.size() and best[level+1]==0 else level)
+  next_profile.set_value("trail","resume",nav.next_board() if not for_duel else int(next_profile.get_value("trail","resume",level)))
  shop.store(next_profile)
  var status=LocalTrail.save(next_profile)
  if status==FAILED:
@@ -528,7 +540,7 @@ func recapture():
  draft=recalled
  editing_last=true
  entered=true
- if guide:prediction=Lens.preview(g,draft)
+ if guide:prediction=Lens.preview(g,draft,aim_side())
  notice_t=0.
  buzz(5)
 func has_draft():
@@ -598,6 +610,8 @@ func update_archive(dt):
   land.show_frame(archive.game,clampf(archive.carry/P.STEP,0.,1.),dt if archive.playing else 0.)
  hud.queue_redraw()
 func back():
+ if lan.back():return
+ if nav.back():return
  if panel=="shop":
   shop.back()
   return
@@ -644,6 +658,7 @@ func _notification(what):
   reset_input()
   if duel!=null and panel=="play":panel="duel_help"
  if what==NOTIFICATION_APPLICATION_PAUSED:
+  lan.background()
   perf_pause=true
   if music!=null:music.stream_paused=true
   if menu_melody!=null:menu_melody.stream_paused=true
@@ -665,6 +680,7 @@ func end_opening():
  if opening==null:return
  opening=null
  reset_input()
+ nav.path.clear()
  panel="play"
  update_view()
  land.show_frame(g,1.,1.)
@@ -674,8 +690,16 @@ func should_offer_lesson():
  return bad_taps>=2 or missed_openings>=2 or (g.turn==0 and best[level]==0 and long_silence>=8.)
 func ask_board(index,look_for_mark=false):
  if index<0 or index>=boards.size():return
- if index==level and not g.won and panel=="map":
+ if index==level and not g.won and panel in ["map","seal_detail"]:
+  nav.path.clear()
   panel="play"
+  returned_panel="play"
+  theme_music(THEME[level])
+  open_at=t
+  if look_for_mark:tracking=next_mark(index)
+  if trial.is_empty():
+   nav.visited=true
+   write_progress()
   return
  if not g.won and (g.turn>0 or g.in_motion or has_draft()):
   guard_origin=panel
@@ -689,7 +713,10 @@ func next_mark(index):
   if (awards[index]&item.bit)!=item.bit:return item
  return {}
 func enter_board(index,look_for_mark=false):
+ nav.path.clear()
+ if trial.is_empty():nav.visited=true
  load_chapter(index)
+ if level>=12 and not look_for_mark:present(boards[level].hint,3.8)
  if look_for_mark:
   for item in Trails.marks(index):
    if (awards[index]&item.bit)!=item.bit:
@@ -700,13 +727,15 @@ func enter_board(index,look_for_mark=false):
  checkpoint_run()
  write_progress()
 func click(key):
+ if lan.click(key):return
+ if nav.click(key):return
  if shop.click(key):return
  if key.begins_with("disabled:") or key=="":return
  if duel!=null or panel.begins_with("duel_"):
   burst_audio("quiet",1.,-10.)
   duel_click(key)
   return
- if key=="duel" and panel in ["play","options"] and trial.is_empty():
+ if key=="duel" and panel in ["play","options","home"] and trial.is_empty():
   duel_menu()
   return
  if key=="end_trial" and not trial.is_empty() and panel in ["play","options","win"] and not replaying:
@@ -833,9 +862,7 @@ func click(key):
   "replay":begin_replay()
   "next":
    if level+1<boards.size():
-    load_chapter(level+1)
-    checkpoint_run()
-    write_progress()
+    enter_board(level+1)
    else:
     returned_panel="win"
     panel="map"
@@ -848,7 +875,7 @@ func click(key):
     var index=int(key.substr(5))
     if index>=0 and index<boards.size():
      var seeking=panel=="map" and index>=STORY and best[index]>0 and not next_mark(index).is_empty()
-     ask_board(index,panel=="seals" or seeking)
+     ask_board(index,panel in ["seals","seal_detail"] or seeking)
 func begin_replay():
  if film.is_empty() or not g.won:return
  replay_final=g.snapshot()
@@ -981,7 +1008,7 @@ func finger(which,p,down,cancel=false):
  lens_dirty=false
  assist_active=false
  if shot.is_zero_approx():
-  if has_draft() and guide:prediction=Lens.preview(g,draft)
+  if has_draft() and guide:prediction=Lens.preview(g,draft,aim_side())
   if mine and not cancel_shot:
    bad_taps+=1
    present("松手未出珠，再多拉一点" if bad_taps==1 else "从任意空处往后拉，松手弹出",1.25)
@@ -990,10 +1017,16 @@ func finger(which,p,down,cancel=false):
  if precise or has_draft():
   if not has_draft():buzz(6)
   draft=shot
-  if guide:prediction=Lens.preview(g,draft)
+  if guide:prediction=Lens.preview(g,draft,aim_side())
   return
  start_shot(shot)
-func start_shot(shot,bot=false):
+func aim_side():
+ return duel.local_side if duel!=null else 0
+func start_shot(shot,bot=false,approved=false):
+ if panel!="play" and not (approved and duel!=null and duel.network):return
+ if duel!=null and duel.network and not approved:
+  lan.submit(shot)
+  return
  wait_for_stop=false
  var before=g.snapshot()
  if duel!=null:
@@ -1009,7 +1042,7 @@ func start_shot(shot,bot=false):
  last_shot=shot
  var force=P.power(shot.length())
  burst_audio("flick",lerpf(.87,1.12,force),lerpf(-13.,-3.5,force))
- if not replaying and not bot:buzz(roundi(5.+8.*force))
+ if not replaying and int(bot)==aim_side():buzz(roundi(5.+8.*force))
  carry=0.
  notice_t=0.
  bad_taps=0
@@ -1046,7 +1079,7 @@ func motion(which,p):
   if prediction_cool<=0.:refresh_lens()
  else:prediction={}
 func refresh_lens():
- if aim.armed and not aim.locked:prediction=Lens.preview(g,aim.pulling)
+ if aim.armed and not aim.locked:prediction=Lens.preview(g,aim.pulling,aim_side())
  lens_dirty=false
  prediction_cool=.025
 func _input(event):
@@ -1097,6 +1130,14 @@ func announce_event(e):
     sound_cool=.067
    if f>.32:callouts.append([q,0.,Color("f6dbc0"),"嗒",f*.7])
    spray(q,2+floori(f*6.),Color("c7ad8c"),1.5+f)
+  "star":
+   burst_audio("seal",1.33,-9.)
+   spray(q,8,Color("ffe899"),2.1)
+   ripples.append([q,.52,.52,Color("ffedb2"),.86])
+   callouts.append([q,0.,Color("fff0a8"),"摘 星",.57])
+  "locked":
+   burst_audio("wall",.82,-13.)
+   present("这盏灯还未解锁。"+Trails.advice(g),2.3)
   "bridge":
    burst_audio("bridge",.95,-3.)
    present(("白珠" if e[2]!=0 else "蓝珠")+"压稳铜钮，木桥落下了",2.)
@@ -1138,6 +1179,13 @@ func settle():
  if g.shot_cups==0 and not g.switch_used:missed_openings+=1
  else:missed_openings=0
  long_silence=0.
+ if g.won and not trial.is_empty():
+  record_changed=false
+  next_badge={}
+  new_marks=[]
+  unlocked=-1
+  glow_delay=.72 if quiet_motion else .98
+  return
  if g.won:
   var gold_before=shop.earned()
   shop.last_gain=0
@@ -1165,12 +1213,16 @@ func settle():
   if line!="":present(line,1.85)
 func _process(dt):
  if g==null or perf_pause:return
+ if lan.phase!="off":lan.poll()
  t+=dt
  store_time=maxf(0.,store_time-dt)
  if not pending_art_requests.is_empty():collect_art()
  var look=1. if aim.armed or has_draft() or g.in_motion or opening!=null else 0.
  focus_mix=look if quiet_motion else lerpf(focus_mix,look,1.-exp(-dt*9.))
  bg.material.set_shader_parameter("focus",focus_mix)
+ if nav.concealed(panel):
+  hud.queue_redraw()
+  return
  if panel=="play" and not g.in_motion and not aim.armed and not aim.locked:long_silence+=dt
  if panel=="postcards":
   hud.queue_redraw()
@@ -1214,7 +1266,7 @@ func _process(dt):
  for i in range(callouts.size()-1,-1,-1):
   callouts[i][1]+=dt*1.48
   if callouts[i][1]>=1.:callouts.remove_at(i)
- if panel=="play":
+ if panel=="play" or (duel!=null and duel.network and panel in ["duel_help","duel_leave"]):
   if duel!=null:duel_update(dt)
   if replaying:advance_replay(dt)
   if g.in_motion:
@@ -1245,17 +1297,21 @@ var parked={}
 var duel_return="play"
 var duel_starter=0
 func duel_menu():
- if duel!=null or g.in_motion or g.won or replaying or has_draft():return
+ if duel!=null or g.in_motion or (g.won and panel!="home") or replaying or has_draft():return
  duel_return=panel
  reset_input()
  panel="duel_lobby"
-func begin_duel(lead=0,test_mode=false):
+func begin_duel(lead=0,test_mode=false,lan_side=-1):
  if duel==null:
   parked={"game":g,"yaw":yaw,"zoom":zoom,"pivot":pivot,"last":last_shot,"bad":bad_taps,"entered":entered,
-   "guide":guide,"precise":precise,"long":long_silence,"quiet":quiet_motion,"clock":t-open_at}
+   "guide":guide,"precise":precise,"long":long_silence,"quiet":quiet_motion,"clock":t-open_at,"gain":shop.last_gain}
+ if lan_side>=0 or test_mode:shop.last_gain=0
  duel_starter=lead
- duel=Moon.new(rival,lead)
- if test_mode and lab_enabled():duel.preset(lab_at,lab_score)
+ if lan_side>=0:
+  duel_return="home"
+  duel=LanMatch.new(lan_side,lead)
+ else:duel=Moon.new(rival,lead)
+ if lan_side<0 and test_mode and lab_enabled():duel.preset(lab_at,lab_score)
  duel_board()
 func duel_board():
  reset_input()
@@ -1270,7 +1326,7 @@ func duel_board():
  bg.texture=backdrop(which)
  land.backdrop_texture=bg.texture
  land.make(g.board,g)
- land.set_skin(equipped)
+ land.set_skin(0 if duel.network else equipped)
  land.show_frame(g,1.,1.)
  center_view()
  resize()
@@ -1278,6 +1334,8 @@ func duel_board():
  hud.queue_redraw()
 func leave_duel():
  if duel==null:return
+ if duel.network and lan.phase!="off":lan.reset_session()
+ if duel.network or duel.sandbox:shop.last_gain=parked.get("gain",0)
  reset_input()
  clear_fx()
  duel=null
@@ -1303,7 +1361,10 @@ func leave_duel():
  land.set_skin(equipped)
  land.show_frame(g,1.,1.)
  resize()
- panel="play"
+ if duel_return=="home":nav.title()
+ else:
+  panel="play" if duel_return!="options" else "options"
+  returned_panel="play"
  hud.queue_redraw()
 func duel_back():
  if panel in ["duel_lab","duel_jump"]:
@@ -1317,7 +1378,7 @@ func duel_back():
  elif panel=="duel_leave":
   panel="duel_help"
  elif panel=="duel_score":
-  if duel.round_no==3:leave_duel()
+  if duel.round_no==3 and not duel.network:leave_duel()
   else:panel="duel_leave_score"
  elif panel=="duel_leave_score":panel="duel_score"
  elif aim.armed or aim.locked or has_draft() or armed_button!="":reset_input()
@@ -1347,10 +1408,16 @@ func duel_click(key):
    "reduce":quiet_motion=not quiet_motion
   return
  if panel in ["duel_leave","duel_leave_score"]:
-  if key=="duel_quit":leave_duel()
+  if key=="duel_quit":
+   if duel.network:lan.stop_user()
+   else:leave_duel()
   elif key=="duel_back":panel="duel_score" if panel=="duel_leave_score" else "play"
   return
  if panel=="duel_score":
+  if duel.network:
+   if key=="duel_home":duel_back()
+   if key==("duel_again" if duel.round_no==3 else "duel_next"):lan.ready()
+   return
   match key:
    "duel_next":
     if duel.advance():duel_board()
@@ -1378,17 +1445,23 @@ func duel_click(key):
     start_shot(pending)
   "withdraw":reset_input()
 func duel_update(dt):
+ if duel.network and lan.barrier:return
  match duel.tick(dt):
   "aim":burst_audio("pluck",.91,-17.)
   "fire":start_shot(duel.pull,true)
   "score":
    reset_input()
    won_time=t
-   panel="duel_score"
+   panel="duel_leave_score" if duel.network and panel=="duel_leave" else "duel_score"
    burst_audio("seal",1.,-6.)
 func duel_settle():
+ if duel.network:
+  lan.ended_shot()
+  return
  duel.settle()
  shop.last_gain=shop.finish_duel()
+ duel_feedback()
+func duel_feedback():
  notice_t=0.
  if duel.stage=="reveal":
   var result=duel.ledger[-1].score
@@ -1430,10 +1503,15 @@ func lab_click(key):
   "red_less":lab_score[1]-=1
  for i in 2:lab_score[i]=clampi(lab_score[i],0,3*lab_at)
 func start_trial(id):
- if not trial.is_empty() or not lab_enabled() or duel!=null:return
+ if not trial.is_empty() or not lab_enabled() or duel!=null or id<0 or id>=boards.size():return
+ nav.trial_parent=panel
+ nav.case_page=nav.page
+ nav.path.clear()
  for key in ["g","level","targets","best","awards","new_marks","next_badge","unlocked","record_changed","equipped","inspected","encore","film","reel","logbook","saved_films","bad_taps","missed_openings","entered","viewed_demo","tracking","last_shot","recalled","long_silence","yaw","zoom","pivot","guide","precise","assist","travel","left_hand","quiet_motion","sound_on","music_on","vibration"]:
   trial[key]=get(key)
  trial.clock=t-open_at
+ trial.gain=shop.last_gain
+ shop.last_gain=0
  trial.reading=hud.large_print
  best=best.duplicate()
  awards=awards.duplicate()
@@ -1447,7 +1525,8 @@ func end_trial():
  reset_input()
  clear_fx()
  for key in trial:
-  if key not in ["clock","reading"]:set(key,trial[key])
+  if key not in ["clock","reading","gain"]:set(key,trial[key])
+ shop.last_gain=trial.gain
  hud.large_print=trial.reading
  open_at=t-trial.clock
  trial={}
@@ -1465,4 +1544,11 @@ func end_trial():
  land.show_frame(g,1.,1.)
  resize()
  hud.queue_redraw()
+ if nav.trial_parent=="duel_jump":
+  nav.set_page(nav.case_page)
+  panel="duel_jump"
+  returned_panel=duel_return
 
+
+func open_network():
+ lan.open()

@@ -36,7 +36,7 @@ func run():
   h.hud.measure_override=profile[2]
   await process_frame
   await process_frame
-  for board in 12:
+  for board in 32:
    h.load_chapter(board)
    for travel in 3:
     h.travel=travel
@@ -60,4 +60,4 @@ func run():
  h.queue_free()
  for i in 10:await process_frame
  print("VISIBLE_REACH central=",centers," visible_dials=",tested," relocated=",moved," defer_to_drag=",hidden," errors=",errors)
- quit(int(errors>0 or centers!=9216 or tested<9000))
+ quit(int(errors>0 or centers!=24576 or tested<24000))

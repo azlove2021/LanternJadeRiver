@@ -14,6 +14,8 @@ var room:Node3D
 var cam:Camera3D
 const WELL=preload("res://art/cup.gdshader")
 const SHIMMER=preload("res://art/glint.gdshader")
+const RUNE=preload("res://art/path_star.gdshader")
+var etched=[]
 var wells=[]
 var glints=[]
 var flashes=[]
@@ -269,7 +271,7 @@ func make(chapter,physics):
  room=Node3D.new()
  add_child(room)
  board=chapter.duplicate()
- encore_trim=chapter.id>=8 and chapter.id<12
+ encore_trim=chapter.id>=8 and not chapter.get("moon",false)
  art_index=posmod(int(chapter.get("art",chapter.id)),8)
  board.id=[0,1,2,0,2,1,2,2][art_index]
  wells.clear()
@@ -379,6 +381,18 @@ func make(chapter,physics):
  for cup in chapter.goals:add_goal(cup,cup.get("color",1))
  garden()
  batch_static()
+ etched.clear()
+ for seal in board.get("runes",[]):
+  var glaze=ShaderMaterial.new()
+  glaze.shader=RUNE
+  var code=physics.colors[physics.kinds.find(seal.who)]
+  glaze.set_shader_parameter("seal",float(code))
+  glaze.set_shader_parameter("tint",COLORS[code])
+  glaze.set_shader_parameter("ink",DARK[code])
+  glaze.set_shader_parameter("radius",float(seal.r))
+  var marker=plane(room,field(seal.at,.024),Vector2.ONE*seal.r*2.,glaze)
+  marker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  etched.append(glaze)
  var shape=SphereMesh.new()
  shape.radius=P.R*1.115
  shape.height=P.R*2.23
@@ -484,6 +498,7 @@ func show_frame(state,alpha,dt):
  if not is_instance_valid(room):return
  details_clock+=dt
  animate_wells(state,dt)
+ for k in etched.size():etched[k].set_shader_parameter("caught",float((state.lit_stars&(1<<k))!=0))
  if is_instance_valid(bronze_switch):
   bronze_switch.material_override=shade(Color("afd7ad"),.38,.13) if state.bridge_open else shade(Color("c96220"),.48,.32)
  for i in lantern_points.size():
@@ -590,14 +605,14 @@ func natural_foot():
    column(room,field(at,.158),.219,.198,.063,amber,8)
    column(room,field(at,.213),.169,.153,.048,red,8)
    column(room,field(at,.246),.11,.078,.039,gold,6)
-  if board.has("bank_at") and j<0.:
-   var spot=board.bank_at
+  if (board.has("bank_at") and j<0.) or (board.has("bank_edge") and j>0.):
+   var spot=board.bank_at if j<0. else board.bank_edge
    for i in range(-4,5):
-    var p=spot+Vector2(i*.133,-.157)
+    var p=spot+Vector2(i*.133,j*.157)
     block(room,field(p,.137),Vector3(.126,.043,.215),light_gold() if i%2==0 else red)
-   column(room,field(spot+Vector2(0,-.172),.116),.247,.19,.112,wood,6)
-   column(room,field(spot+Vector2(0,-.172),.184),.161,.156,.079,gold,6)
-   column(room,field(spot+Vector2(0,-.172),.234),.107,.088,.059,red,4)
+   column(room,field(spot+Vector2(0,j*.172),.116),.247,.19,.112,wood,6)
+   column(room,field(spot+Vector2(0,j*.172),.184),.161,.156,.079,gold,6)
+   column(room,field(spot+Vector2(0,j*.172),.234),.107,.088,.059,red,4)
 func light_gold():return shade(Color("ffe496"),.5,0,true)
 func park_lantern(at,s=.90):
  var post=add_pier(at,s)

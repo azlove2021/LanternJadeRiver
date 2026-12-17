@@ -30,7 +30,7 @@ func _init(owner):
 
 static func story_income(boards,best,marks):
  var total=0
- for i in mini(12,mini(boards.size(),mini(best.size(),marks.size()))):
+ for i in mini(Trails.COUNT,mini(boards.size(),mini(best.size(),marks.size()))):
   if typeof(best[i])!=TYPE_INT or best[i]<=0:continue
   total+=20
   if best[i]<=boards[i].par+2:total+=5
@@ -65,7 +65,7 @@ static func valid(c):
  if m.version!=1 or (m.tools & (m.owned>>3))!=m.tools or (m.wins&m.tours)!=m.wins:return false
  var best=[]
  var marks=[]
- for i in 12:
+ for i in Trails.COUNT:
   best.append(c.get_value("result",str(i),0))
   marks.append(c.get_value("awards",str(i),0))
  var earned_total=story_income([P.FIRST]+Trails.levels()+Trails.challenges(),best,marks)+duel_income(m.tours,m.wins)
@@ -110,7 +110,7 @@ func back():
 func click(key):
  if host.panel!="shop":
   if key!="shop":return key.begins_with("shop_")
-  if host.panel in ["duel_lobby","cabinet"] and can_trade():
+  if host.panel in ["duel_lobby","cabinet","home"] and can_trade():
    origin=host.panel
    selected=host.equipped if host.equipped>=5 else 5
    pending=-1
@@ -170,7 +170,7 @@ func equip(id):
 
 func finish_duel():
  var d=host.duel
- if d==null or d.sandbox or not host.trial.is_empty() or d.round_no!=3 or d.stage!="reveal":return 0
+ if d==null or d.network or d.sandbox or not host.trial.is_empty() or d.round_no!=3 or d.stage!="reveal":return 0
  if d.ledger.size()!=4 or d.strikes.size()!=16 or d.offset!=0 or d.strength not in [0,1,2]:return 0
  var bit=1<<d.strength
  var old_tours=tours

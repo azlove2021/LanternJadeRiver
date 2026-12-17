@@ -2,6 +2,64 @@ extends RefCounted
 ## Aiming uses the same fixed-step simulator as the shot, but not the same instance.
 ## Neither the suggestion nor the preview can mutate the live game/undo/awards.
 const P=preload("res://RiverPhysics.gd")
+# Optional, direction-only assistance for the new lanterns. Compute a tangent
+# from current geometry, never adjust speed or move the ball after release.
+static func night_axis(g,travel,pull):
+ var at=g.p[0]
+ var best=Vector2.ZERO
+ var angle=deg_to_rad(4.5)
+ if g.board.id==17 and g.board.has("bank_edge") and pull.length()>1.27:
+  var destination=g.board.goals[0].at
+  var bead=g.p[1]
+  var point=bead-bead.direction_to(destination)*2.*P.R
+  var edge=P.HALF.y-P.R
+  var ray=at.direction_to(Vector2(point.x,edge+(edge-point.y)/.77))
+  if absf(ray.angle_to(travel))<angle and not g.sunk[1]:return ray
+ if (g.board.has("bank_at") or g.board.id==29) and pull.length()>1.08:
+  for cup in g.board.goals:
+   var i=g.kinds.find(cup.kind)
+   if g.sunk[i]:continue
+   for edge in [P.R-P.HALF.y,P.HALF.y-P.R]:
+    if edge<0. and not g.board.has("bank_at"):continue
+    if edge>0. and not g.board.has("bank_edge") and g.board.id!=29:continue
+    var dest=Vector2(cup.at.x,edge+(edge-cup.at.y)/.77)
+    var axis=g.p[i].direction_to(dest)
+    var point=g.p[i]-axis*2.*P.R
+    var ray=at.direction_to(point)
+    var diff=absf(ray.angle_to(travel))
+    if diff>=angle or axis.dot(ray)<.79:continue
+    # Only a clear approach may be offered.
+    var clear=true
+    for st in g.board.bumpers:
+     if st.at.distance_to(Geometry2D.get_closest_point_to_segment(st.at,at,point))<st.r+P.R:clear=false
+    if clear:
+     best=ray
+     angle=diff
+ if not best.is_zero_approx():return best
+ # Relay / white switch. A nudge only if the incoming axis already runs
+ # through a white ball and its next target, not for arbitrary cut shots.
+ for i in range(1,g.p.size()):
+  if g.kinds[i]!="relay":continue
+  var bead=g.p[i]
+  var dests=[]
+  if not g.bridge_open and g.board.get("switch_kind","")=="relay":dests.append(g.board.switch_pos)
+  for seal in g.board.get("runes",[]):
+   if seal.who=="relay" and not g.has_star(seal.kind):dests.append(seal.at)
+  for j in range(1,g.p.size()):
+   if g.kinds[j]=="relay" or g.sunk[j]:continue
+   for cup in g.board.goals:
+    if g.kinds[j]!=cup.kind:continue
+    var leg=g.p[j]-bead
+    if leg.length()<.43 or absf(leg.normalized().angle_to(cup.at-g.p[j]))>.032:continue
+    dests.append(g.p[j])
+  for dest in dests:
+   var march=bead.direction_to(dest)
+   var ray=at.direction_to(bead-march*2.*P.R)
+   var delta=absf(ray.angle_to(travel))
+   if delta<angle and ray.dot(march)>.97:
+    best=ray
+    angle=delta
+ return best
 static func attract(g,pull,assist:bool):
  if not assist or pull.length()<=P.DEAD:return pull
  var travel=-pull.normalized()
@@ -65,6 +123,11 @@ static func attract(g,pull,assist:bool):
   if absf(ray.angle_to(travel))<deg_to_rad(5.6):
    target=ray
    cone=3.5
+ if g.board.id>=12 and not g.board.get("moon",false) and target==Vector2.ZERO:
+  var near_line=night_axis(g,travel,pull)
+  if not near_line.is_zero_approx():
+   target=near_line
+   cone=2.95
  if target==Vector2.ZERO:
   for i in range(1,g.p.size()):
    if g.sunk[i] or g.kinds[i]=="relay":continue
@@ -77,7 +140,7 @@ static func attract(g,pull,assist:bool):
     var dir=reach.normalized()
     var delta=absf(dir.angle_to(travel))
     if delta>=best_diff:continue
-    var aperture=1.8 if g.board.id>2 else 2.8
+    var aperture=(2.52 if g.board.id>=12 and point.distance_to(cup.at)>3.2 else 1.8) if g.board.id>2 else 2.8
     # A long crossing magnifies any wobble at the bridge entrance. Ease
     # only a near-straight, powered shot if the whole path stays on land.
     if g.bridge_open and point.distance_to(cup.at)>4. and reach.length()<2.8 and line.dot(dir)>.96:
@@ -103,11 +166,15 @@ static func attract(g,pull,assist:bool):
  var delta=travel.angle_to(target)
  var weight=1.-smoothstep(deg_to_rad(cone),deg_to_rad(cone*1.6),absf(delta))
  return -travel.rotated(delta*weight*blend)*pull.length()
-static func preview(g,pull):
+static func preview(g,pull,side=0):
  if g.in_motion or g.won or pull.length()<=P.DEAD:return {}
  var ghost=P.new(g.board)
  ghost.restore(g.snapshot())
  if not ghost.launch(pull):return {}
+ if side==1 and g.board.get("moon",false):
+  ghost.vel[1]=ghost.vel[0]
+  ghost.vel[0]=Vector2.ZERO
+  ghost.crossing=ghost.p[1]
  var tracks=[]
  var hits=[]
  var failed=false
@@ -160,4 +227,4 @@ static func preview(g,pull):
     if tracks[i][0]!=ghost.p[i]:tracks[i].append(ghost.p[i])
    else:tracks[i][-1]=ghost.p[i]
  if failed:gone.clear()
- return {"paths":tracks,"contacts":hits,"splash":failed,"hazard":splash,"switch":buttons,"won":ghost.won,"sunk":gone,"skip":skipped,"fast_at":fast_at,"fast_id":fast_id,"cue_block":cue_block,"hit_id":ghost.first_target,"hit":ghost.crossing,"turn":ghost.turn}
+ return {"lit_stars":ghost.lit_stars,"locked_kind":ghost.locked_kind,"paths":tracks,"contacts":hits,"splash":failed,"hazard":splash,"switch":buttons,"won":ghost.won,"sunk":gone,"skip":skipped,"fast_at":fast_at,"fast_id":fast_id,"cue_block":cue_block,"hit_id":ghost.first_target,"hit":ghost.crossing,"turn":ghost.turn}

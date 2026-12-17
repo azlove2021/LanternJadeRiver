@@ -48,7 +48,7 @@ static func shop(h):
  if m.pending==-2:
   var b=h.modal(1190,862*t)
   h.heading(b,"赚金币",-323*t,69.)
-  var details=["每幅首通 20，首次二星、三星各加 5","每枚新灯印加 5，同一枚只领一次","争月每档首次打满四景加 10，首胜加 15","试关、调分、回看和重复成绩不发金币"]
+  var details=["首通 +20 · 首次二星、三星各 +5","每枚新灯印加 5，同一枚只领一次","AI 每档首次打满四景 +10 · 首胜另 +15","同网对战、试关、调分、回看和重复成绩不发金币"]
   for i in 4:
    h.text(details[i],b+Vector2(0,(-198.+90.*i)*t)*f,h.legible(37.),h.INK if i<3 else h.FADE,false,0,h.INK,1070)
   h.text("共得 %d   ·   已用 %d   ·   剩余 %d"%[m.earned(),S.spent(m.owned),m.balance()],b+Vector2(0,172*t)*f,h.legible(40.),h.RED,false,0,h.INK,1060)
@@ -103,7 +103,7 @@ static func shop(h):
    coin(h,p+Vector2(-58,112.*t)*f,18.)
    h.text(str(S.PRICES[i]),p+Vector2(25,112.*t)*f,minf(51.,h.legible(39.)),h.GOLD)
  h.text(S.DESCRIPTIONS[slot],c+Vector2(0,148.*t)*f,h.legible(37.),h.INK,false,0,h.INK,1128.)
- var note="皮肤 · 只换花纹，不改手感 · 闯关与对战通用" if id<8 else "道具 · 只在闯关和试关生效 · 需打开球路"
+ var note="皮肤 · 只换花纹，不改手感 · 适用于闯关和 AI 对战" if id<8 else "道具 · 只在闯关和试关生效 · 需打开球路"
  h.text(m.message if m.message!="" else note,c+Vector2(0,214.*t)*f,h.legible(31.),h.RED if m.message!="" else h.FADE,false,0,h.INK,1100.)
  h.button("shop_back","返回",c+Vector2(-350,339.*t)*f,309,101)
  if not m.owns(id):

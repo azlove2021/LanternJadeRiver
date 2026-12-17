@@ -31,11 +31,11 @@ func shoot(g,pull):
 func _initialize():
  var awards=[32,6,33,24,6,32,33,10]
  var best=[1,2,1,3,3,1,1,5]
- check(T.total_marks()==21 and T.total_marks(8,12)==8,"stamp totals")
+ check(T.total_marks(0,12)==21 and T.total_marks(8,12)==8 and T.total_marks()==46,"stamp totals")
  check(T.count_marks(awards)==13,"legacy eight preserved")
  check(T.pending(awards,best,4).id==8,"fresh chapter beats replay")
  check(T.pending([],[],11).id==11,"empty cycle")
- check(boards.size()==12,"append only")
+ check(boards.size()==32,"append only")
  for i in range(8,12):
   awards.append(0)
   best.append(0)
@@ -85,7 +85,18 @@ func _initialize():
   print(key," shots=",g.turn," first=",g.first_goal," last=",g.last_goal," mark=",expected)
  for i in range(8,12):check(best[i]<=boards[i].par,"three stars attainable "+str(i))
  check(T.count_marks(awards,8,12)==8 and T.count_marks(awards)==21,"single ledger")
- check(T.pending(awards,best,8).is_empty(),"do not ask to replay a complete album")
+ check(T.pending(awards,best,8).id==12,"a complete old album offers the first new stage")
+ for i in range(12,32):
+  awards.append(0)
+  best.append(0)
+ for row in preload("res://checks/voyage_routes.gd").CASES:
+  var item_id=row[1]
+  var live=P.new(boards[item_id])
+  for pull in row[3]:shoot(live,pull)
+  check(live.won,"night route "+row[0])
+  awards[item_id]=T.earned(live,awards[item_id])
+  if best[item_id]==0 or live.turn<best[item_id]:best[item_id]=live.turn
+ check(T.count_marks(awards)==46 and T.pending(awards,best,8).is_empty(),"do not ask to replay a complete album")
  awards[3]=8
  check(T.pending(awards,best,10).hint=="先收青珠","partial story seal one")
  awards[3]=16

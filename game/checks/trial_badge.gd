@@ -38,7 +38,7 @@ func panel():
  var ui=h.hud
  var z=minf(ui.legible(34.),46.)
  var sz=Vector2(z*3.+26.,z*1.4)
- var p=handle()-Vector2(0.,49.+sz.y*.5)*ui.fit
+ var p=handle()-Vector2(0.,ui.touch_span*.5+9.+sz.y*.5)*ui.fit
  return ui.rect_for(p,sz.x,sz.y)
 func frame(id,left,large):
  var ui=h.hud
@@ -58,13 +58,21 @@ func frame(id,left,large):
  check(ui.hovered(at)=="end_trial","exit not tappable")
  check(ui.safe.grow(.01).encloses(key),"button clipped")
  check(ui.safe.grow(.01).encloses(badge),"badge clipped")
- check(badge.end.y+3.*ui.fit<at.y-44.5*ui.fit,"badge touches button")
+ check(badge.end.y+8.*ui.fit<key.position.y,"badge touches exit HIT region")
  for k in ui.hitmap:
   if k=="end_trial":continue
   check(not ui.hitmap[k].intersects(badge),"badge overlaps "+k)
   check(not ui.hitmap[k].intersects(key),"exit overlaps "+k)
  var conflict=ui.near_ball(badge,true)
  if conflict:conflicts+=1
+ if not conflict:
+  check(badge.is_equal_approx(ui.trial_warning),"caption rectangle unexpected")
+  var point=badge.get_center()
+  check(ui.hovered(point)=="disabled:trial_warning","caption must not behave like exit")
+  h.finger(1,point,true)
+  check(not h.aim.armed,"caption does not arm")
+  h.finger(1,point,false)
+  check(not h.trial.is_empty() and h.level==id and h.g.turn==0,"caption must not exit or shoot")
  var scale=Vector2(root.size)/root.get_visible_rect().size
  var ext=Rect2(badge.position*scale,badge.size*scale)
  print("SAMPLE ",id," ",int(left)," ",int(large)," ",(at*scale).round()," ",ext," conflict=",conflict," hit=",key)
@@ -83,8 +91,10 @@ func sample_pixels(im,at):
  var deep=0
  var gold=0
  var letters=0
- for x in range(35,116):
-  for y in range(406,436):
+ var scale=Vector2(root.size)/root.get_visible_rect().size
+ var region=Rect2i(panel().position*scale,panel().size*scale)
+ for x in range(region.position.x+2,region.end.x-2):
+  for y in range(region.position.y+2,region.end.y-2):
    var rgb=im.get_pixel(x,y).to_html(false)
    if rgb=="102932":deep+=1
    if rgb=="ffdb8d":gold+=1
@@ -119,7 +129,7 @@ func camera_probe():
      if ui.near_ball(badge,true):guarded.append([zoom,yaw,x,y])
  print("PROJECTION points=",count," visible_exit=",exits," caption_guard=",guarded.size())
  check(count==1960 and guarded.size()>0,"projection guard never reached")
- var target=ProjectSettings.get_setting("application/config/version","")=="2.2.1"
+ var target=ProjectSettings.get_setting("application/config/version","")=="2.3.0"
  var table=["id,zoom,yaw_rad,pan_x,pan_y,background_rgb_matches,gold_rgb_matches,exit_letters_rgb_matches,exit_hit"]
  var j=0
  for row in guarded:
@@ -130,6 +140,7 @@ func camera_probe():
   h.update_view()
   await redraw()
   check(ui.near_ball(badge,true),"no conflict after camera update")
+  check(ui.trial_warning.size==Vector2.ZERO,"hidden warning must release its hit area")
   check(ui.hitmap.has("end_trial") and ui.hovered(at)=="end_trial","guard hid existing exit")
   if visual and save_dir!="":
    await RenderingServer.frame_post_draw
@@ -154,14 +165,14 @@ func camera_probe():
   out.store_string("\n".join(table)+"\n")
   out.close()
   check(restored.save_png(save_dir+"/trial12-restored.png")==OK,"restore capture failed")
-  print("PIXELGUARD tested221=",target," frames=",j," restored=",p)
+  print("PIXELGUARD tested230=",target," frames=",j," restored=",p)
 func run():
  if not preload("res://checks/Fresh.gd").ready():
   printerr("FAIL isolated fresh profile required")
   quit(3)
   return
  if not visual:
-  var shape=OS.get_environment("TEST_SIZE").split("x")
+  var shape=OS.get_environment("TEST_SIZE").split("x") if OS.get_environment("TEST_SIZE")!="" else "1280x576".split("x")
   root.size=Vector2i(int(shape[0]),int(shape[1]))
  seed(221)
  h=load("res://River.tscn").instantiate()
@@ -172,7 +183,7 @@ func run():
  h.music_on=false
  h.music.stop()
  h.menu_melody.stop()
- h.hud.measure_override=float(OS.get_environment("DP_SHORT"))
+ h.hud.measure_override=float(OS.get_environment("DP_SHORT")) if OS.get_environment("DP_SHORT")!="" else 320.
  h.resize()
  h._process(.05)
  await redraw()
@@ -181,13 +192,14 @@ func run():
  var snapshot=old.snapshot()
  var balance=h.shop.balance()
  var ids=[11] if visual else [11,0,1,2,3,4,5,6,7,8,9,10]
+ if not visual:ids.append_array(range(12,32))
  for id in ids:
   h.left_hand=false
   h.hud.large_print=true
   h.resize()
   await redraw()
   if id==11:
-   for key in ["duel","duel_lab","duel_jump","jump_11"]:
+   for key in ["duel","duel_lab","duel_jump","page_1","jump_11"]:
     click_button(key)
     await redraw()
   else:h.start_trial(id)

@@ -29,7 +29,7 @@ func run():
  host.set_process(false)
  host.music.stop()
  host.sound_on=false
- for k in 8:
+ for k in 32:
   host.load_chapter(k)
   host.yaw=.34
   host.zoom=1.28
@@ -61,7 +61,7 @@ func run():
     if i==58 and not phase:await shot("b_lesson_%d"%(k+1))
    var lesson=host.opening
    expect(lesson.finished,str(k)+" tutorial reached teaching point")
-   expect(not "goal" in lesson.events and not lesson.state.won,str(k)+" no spoilers")
+   expect((k>=8 or not "goal" in lesson.events) and not lesson.state.won,str(k)+" no completed solution")
    if k in [1,4,7]:expect(lesson.state.bridge_open,str(k)+" demonstrates bridge")
    if k==5:expect("bank" in lesson.events,"VI bank shown")
    if k==2:expect(lesson.hits==2,"III two clicks shown")

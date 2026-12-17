@@ -58,6 +58,30 @@ var entered_left=0
 var entered_right=0
 var double_goal=false
 var shot_cups=0
+# On the night-voyage tables only. Rune state is part of the turn snapshot,
+# never global. A wet stroke, undo and movie rewind all restore the same bits.
+var lit_stars=0
+var too_fast=false
+var locked_kind=""
+var bank_mask=0
+func has_star(kind):
+ for i in board.get("runes",[]).size():
+  if board.runes[i].kind==kind and (lit_stars&(1<<i))==0:return false
+ return true
+func open_cup(kind):
+ if not has_star(kind):return false
+ for gate_kind in board.get("order",[]):
+  if kind==gate_kind:return true
+  if not sunk[kinds.find(gate_kind)]:return false
+ return true
+func light_stars(i):
+ for j in board.runes.size():
+  if lit_stars&(1<<j):continue
+  var seal=board.runes[j]
+  if kinds[i]!=seal.who or p[i].distance_squared_to(seal.at)>seal.r*seal.r:continue
+  lit_stars|=1<<j
+  pulses.append(["star",seal.at,i,1.])
+
 func _init(chapter=FIRST):
  board=chapter
  p.append(board.start)
@@ -76,10 +100,14 @@ func _init(chapter=FIRST):
   ball_tree.append(0)
  reflections.assign(board.get("bumpers",[]))
 func snapshot():
- return {"switch_i":switch_index,"order_a":first_goal,"order_b":last_goal,
+ return {"stars":lit_stars,"fast":too_fast,"locked":locked_kind,"bank_mask":bank_mask,"switch_i":switch_index,"order_a":first_goal,"order_b":last_goal,
   "relayed":relayed,"relay_mask":relay_mask,"banked":banked,"banks":shot_banks,"bridges":bridge_mask,"left":entered_left,"right":entered_right,
   "double_goal":double_goal,"shot_cups":shot_cups,"p":p.duplicate(),"prev":prev.duplicate(),"vel":vel.duplicate(),"angles":heading.duplicate(),"sunk":sunk.duplicate(),"skipped":skipped.duplicate(),"tree":ball_tree.duplicate(),"motion":in_motion,"bridge":bridge_open,"won":won,"turn":turn,"hits":hits,"relay":relay,"foul":foul,"ticks":ticks,"pulses":pulses.duplicate(),"cross":crossing,"ft":first_target,"fb":first_blown,"fo":first_out,"fs":first_secondary,"fso":first_secondary_out,"course":stroke_direction,"press":switch_used,"contact_speed":speed_at_goal}
 func restore(s):
+ lit_stars=s.get("stars",0)
+ too_fast=s.get("fast",false)
+ locked_kind=s.get("locked","")
+ bank_mask=s.get("bank_mask",0)
  switch_index=s.switch_i
  first_goal=s.order_a
  last_goal=s.order_b
@@ -135,6 +163,8 @@ func launch(pull):
  speed_at_goal=0.
  switch_used=false
  shot_banks=0
+ too_fast=false
+ locked_kind=""
  shot_cups=0
  relay=false
  foul=false
@@ -169,6 +199,10 @@ func arrive(i):
     # Wrong-coloured glass hits the lip instead of falling into a painted void.
     rebound(i,cup.at,cup.r-.065,"wrong_cup")
    continue
+  if i!=0 and (board.has("order") or board.has("runes")) and not open_cup(cup.kind):
+   if p[i].distance_to(cup.at)<cup.r-.065+R:locked_kind=cup.kind
+   rebound(i,cup.at,cup.r-.065,"locked")
+   continue
   var dist=cup.at.distance_to(p[i])
   if dist>=cup.r:continue
   near=true
@@ -181,6 +215,7 @@ func arrive(i):
     pulses.append(["blue_cup",p[i],0,.35])
    return
   if speed>cup.get("vmax",7.6):
+   too_fast=true
    skipped[i]=true
    pulses.append(["skip",p[i],i,speed])
    continue
@@ -192,7 +227,9 @@ func arrive(i):
   last_goal=kinds[i]
   shot_cups+=1
   if shot_cups>=2:double_goal=true
-  if shot_banks & (1<<i):banked=true
+  if shot_banks & (1<<i):
+   banked=true
+   bank_mask|=1<<i
   if ball_tree[i]>=2:
    relay=true
    relayed=true
@@ -296,6 +333,7 @@ func tick():
    return
   if bridge_open and i!=0 and kinds[i]!="relay":
    track_crossing(i)
+  if board.has("runes"):light_stars(i)
   arrive(i)
   if sunk[i]:continue
   banks(i)

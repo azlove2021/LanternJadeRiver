@@ -1,9 +1,13 @@
 extends RefCounted
 ## Hand-authored layouts. Metres: x right, y down. Keep stable IDs for saves.
 ## The first lesson lives in RiverPhysics.FIRST; chapter index here starts at 1.
+const Night=preload("res://NightVoyage.gd")
+const COUNT=32
 const Encore=preload("res://Challenge.gd")
 static func challenges() -> Array[Dictionary]:
- return Encore.boards()
+ var deck=Encore.boards()
+ deck.append_array(Night.boards())
+ return deck
 static func levels() -> Array[Dictionary]:
  return [
   {
@@ -78,6 +82,7 @@ static func levels() -> Array[Dictionary]:
 ## A composite medal (bit 24) is earned only after two independent wins.
 ## IDs II/III preserve the original ribbon/alternative encoded bits.
 static func marks(id:int) -> Array[Dictionary]:
+ if id>=12:return Night.marks(id)
  if id>=8:return Encore.marks(id)
  match id:
   0:return [{"bit":32,"name":"初灯","hint":"一弹点亮朱灯"}]
@@ -92,6 +97,7 @@ static func marks(id:int) -> Array[Dictionary]:
 
 static func earned(g,old:int=0) -> int:
  if not g.won:return old
+ if g.board.id>=12:return Night.earned(g,old)
  if g.board.id>=8:return Encore.earned(g,old)
  match g.board.id:
   0:
@@ -132,16 +138,16 @@ static func pending(awards,best,start:int=0) -> Dictionary:
     return {"id":id,"name":bname,"mark":m.name,"hint":tip}
  return {}
 
-static func count_marks(awards, first:int=0, stop:int=12) -> int:
+static func count_marks(awards, first:int=0, stop:int=COUNT) -> int:
  var total=0
  for i in range(maxi(first,0),mini(awards.size(),stop)):
   for m in marks(i):
    if (int(awards[i]) & m.bit)==m.bit:total+=1
  return total
 
-static func total_marks(first:int=0,stop:int=12) -> int:
+static func total_marks(first:int=0,stop:int=COUNT) -> int:
  var total=0
- for i in range(maxi(first,0),mini(stop,12)):total+=marks(i).size()
+ for i in range(maxi(first,0),mini(stop,COUNT)):total+=marks(i).size()
  return total
 
 ## A successful positional play need not score immediately. A dry bypass
@@ -157,6 +163,7 @@ static func _dry_detour(g) -> String:
  return ""
 
 static func advice(g) -> String:
+ if g.board.id>=12:return Night.clue(g)
  if g.board.id>=8:return Encore.advice(g)
  if g.won:return ""
  if g.foul:return "落水了，球位已恢复。试试换个角度。"
@@ -183,6 +190,10 @@ static func advice(g) -> String:
 static func coach(g) -> String:
  if g.won or g.in_motion or g.turn<1 or g.history.is_empty():return ""
  if g.foul:return "落水了，球位已恢复。"
+ if g.board.id>=12:
+  if g.too_fast:return "到灯口还太快，撤回后稍微收力。"
+  if g.locked_kind!="":return "灯槽还没开。"+Night.clue(g)
+  if g.lit_stars!=g.history.get("stars",0):return "摘到星了！"+Night.clue(g)
  if g.switch_used:return "木桥落下了，可以过河了。"
  if g.shot_cups>0:
   if g.board.id==7:return "越过桥，绕到另一颗珠背后。"

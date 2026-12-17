@@ -1,3 +1,16 @@
+# 2.3.0 夜航私测 · 素材来源
+
+本版保留原有四幅场景插画和音频，没有采购、抓取或复制第三方游戏界面。首页重新安排原有月夜画卷的裁切、暗部、船与标题位置，配合当前装备珠、程序灯火、金色波纹和图标。星轨、锁、慢盏标志、选关册、同网房间与数字键盘由项目代码实时绘制。夜航新增 20 套独立的棋盘数据，并非 20 幅全新背景。
+
+- **正文 River Text Bold。** 从 Debian `fonts-noto-cjk` 中 Noto Sans CJK SC Bold 2.004（`NotoSansCJK-Bold.ttc`，face 2）按本项目所用字符裁切，重新命名字体家族、PostScript 和 CFF 字段。原字体文件 SHA-256 `faa5f3656a78b2e2d450d27fe8382c778bc2b6bb5ea29c986664a6a435056ceb`，成品 `art/RiverText.otf` SHA-256 `eec1680516cb991db1e6c718938da2ca547998ac7cc5a368f43c376cd58509e3`。字形来源 [Noto CJK](https://github.com/notofonts/noto-cjk)，SIL OFL 1.1 见 [随包版权与许可](../art/OFL-RiverText.txt)。重新制作示例：`python3 tools/subset_body.py --ttc /path/to/NotoSansCJK-Bold.ttc`；覆盖检查 `python3 tools/subset_body.py --check`。需要 fontTools。
+- **题字 River Brush。** 老项目中的 Ma Shan Zheng 原字库与许可保持不变，用 `tools/subset_font.py` 更新收录字形；见 [OFL-MaShanZheng.txt](../art/OFL-MaShanZheng.txt)。正文独立，毛笔字缺失时不依赖厂商提供同一套系统字体。
+- **声音。** 春、雨、灯会、月夜等配乐与触碰、碰撞、收灯音效延用此前的项目资源。首页复用月景配乐，对局和章节切换沿用原双播放器淡入淡出。
+- **引擎与工具。** Godot 4.7.2 标准版与正式安卓导出模板、Android SDK Build Tools 36.0.0、Java 21。工程不含开发者机器配置、密钥、SDK 或模板。使用 Godot 需遵循其 [引擎与第三方许可](https://godotengine.org/license/)，商业发行前需单独复核许可展示与原素材权属；字体许可与引擎许可不等于整个游戏已开源。
+
+---
+
+以下为历史版本的素材说明。旧段落提到「系统中文字体」「不联网」或较早包名时，只描述当时的实现。
+
 # 2.2.1 争月私测 · 素材来源
 
 本版沿用 2.2.0 全部素材，未替换、重制或新增图像、字体、音频。提示实底由现有 HUD 绘制。当前包名为 `cn.jaderiver.lantern.duel221`，其余旧包名仅用于下方沿革说明。

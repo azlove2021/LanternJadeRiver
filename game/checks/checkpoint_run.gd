@@ -15,6 +15,8 @@ func create():
  h.vibration=false
  h.music_on=false
  h.music.stop()
+ expect(h.panel=="home","resume waits for user")
+ h.click("start")
 func destroy():
  root.remove_child(h)
  h.free()
@@ -31,6 +33,7 @@ func go():
   quit(2)
   return
  create()
+ h.click("map")
  h.click("level1")
  h.precise=true
  h.guide=false
@@ -60,11 +63,13 @@ func go():
  rest()
  fresh()
  expect(h.level==2 and h.g.turn==1,"new chapter checkpoint")
+ h.click("map")
  h.click("level0")
  expect(h.panel=="guard","switch requires confirmation")
  h.click("abandon")
  fresh()
  expect(h.level==0 and h.g.turn==0,"changing chapter never replays previous")
+ h.click("map")
  h.click("level1")
  h.start_shot(Vector2(-1.55,0))
  rest()

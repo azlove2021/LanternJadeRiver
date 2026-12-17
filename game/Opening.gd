@@ -11,7 +11,27 @@ const GESTURES=[
  Vector2(.60476464,.38225737),Vector2(-.25130680,.52089053),
  Vector2(-.98748201,.97825319),Vector2(.03950736,.35252714),
  Vector2(0.,.58438092),
- Vector2(.249731,.38775),Vector2(.921,0.),Vector2(-1.33,0.),Vector2(-.2513068,.52089053)]
+ Vector2(.249731,.38775),Vector2(.921,0.),Vector2(-1.33,0.),Vector2(-.2513068,.52089053),
+ Vector2(-0.819504440,0.655603528),
+ Vector2(-1.273422599,-0.000000000),
+ Vector2(-0.000000000,1.010644555),
+ Vector2(-1.024258375,0.714615941),
+ Vector2(-1.142394543,0.987438381),
+ Vector2(-0.862760425,-1.287689567),
+ Vector2(-1.141526341,0.988442004),
+ Vector2(-1.273144960,0.811912477),
+ Vector2(-1.191999912,0.894000232),
+ Vector2(-0.459619462,0.459619343),
+ Vector2(-1.450000048,0.000000000),
+ Vector2(-0.000000000,0.972792566),
+ Vector2(-0.000000000,0.581835032),
+ Vector2(-0.416690230,-0.000000000),
+ Vector2(-1.010984063,-0.000000000),
+ Vector2(-1.281806588,-0.000000000),
+ Vector2(-1.450000048,0.000000000),
+ Vector2(-0.348308593,0.348308593),
+ Vector2(-0.930000007,1.240000010),
+ Vector2(0.349677920,0.349678159)]
 const EXTRA_ANCHORS=[Vector2(1.37,2.18),Vector2(-2.94,-2.05),Vector2(1.76,2.46),Vector2(1.93,-2.01)]
 const LEAD=[
  "对准红珠。手往下拉，蓝珠就往上弹。",
@@ -39,6 +59,29 @@ const AFTER=[
  "浅滩够宽。现在找一条过石墩的路。",
  "两次接力后，青珠就沿着这一条线走。",
  "木桥放平了，先想好哪颗花珠最后进灯。"]
+const NIGHT_AFTER=["慢盏要轻，到灯边太快会滑过去。",
+ "金星亮起，金灯解锁。再去找青珠。",
+ "朱灯亮了，青灯的锁也开了。",
+ "青珠也有一颗星。这次让它先走也行。",
+ "金珠先碰上岸，回来的路能经过星。",
+ "先撞岸的是蓝珠，让它反弹再撞朱珠。",
+ "青灯亮后，下一盏要轻一点。",
+ "另一边也能借岸，两种顺序都有印记。",
+ "两颗白珠连着传力，最后才轮到青。",
+ "白星亮起，金灯开了。下一弹先换位置。",
+ "先点青灯，转身还要找近处的朱珠。",
+ "灯口的数字告诉你下一盏点哪一颗。",
+ "桥已放下。先过青星，再点青灯。",
+ "木桥落下就不会升起。白珠还能传力。",
+ "沿浅滩换了岸，还要经过蓝星再停钮。",
+ "浅滩一直开着，另一边还要把桥放下。",
+ "白珠传金。上方朱梅是下一盏。",
+ "桥放下了。再想想朱珠该借哪一面岸。",
+ "擦过朱珠。下一步，蓝珠能否再碰到白珠？",
+ "白珠留在岸上。青走浅滩，朱金走桥。"]
+func advice():
+ if level>=12:return NIGHT_AFTER[level-12] if finished else state.board.hint
+ return AFTER[level] if finished else LEAD[level]
 var state
 var level=0
 var pull=Vector2.ZERO
@@ -80,8 +123,8 @@ func advance(dt):
    if kind=="hit":
     hits+=1
     cues.append("clack")
-    if level==0 or (level==2 and hits==2) or (level==10 and hits==3):finished=true
-   elif kind=="bank" and level==5 and e[2]==1:
+    if level in [0,12,30] or (level==20 and hits==3) or (level==2 and hits==2) or (level==10 and hits==3):finished=true
+   elif kind=="bank" and ((level in [5,16] and e[2]==1) or (level==17 and e[2]==0)):
     finished=true
     cues.append("wall")
    elif kind=="bridge":
@@ -89,5 +132,5 @@ func advance(dt):
     cues.append("bridge")
   if not state.in_motion:
    finished=true
-   if level in [3,6,8,9]:last_mark=state.p[0]
+   if level in [3,6,8,9,26]:last_mark=state.p[0]
 

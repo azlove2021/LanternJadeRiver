@@ -1,3 +1,24 @@
+# 2.3.0 夜航与 2.2.1 争月的差异
+
+隔离开发起点为 `Lantern221-Source.zip`，58,517,752 字节，SHA-256 `f7e73af1be7ea9476c36c36cb041d4f3709660bc156dfb543e480e076a4b82c5`。保留原来的 12 关及其编号。新版桌面名「灯游记·夜航230」，独立应用 ID `cn.jaderiver.lantern.night230`。不会读写旧应用的沙盒。
+
+| 范围 | 2.3.0 的变化 | 代码入口 |
+|---|---|---|
+| 关卡 | 手排 13–32；羽纹慢盏、指定珠过星、顺序锁；合计 32 关、46 印；四卷选关 | `NightVoyage.gd`、`TrailLevels.gd` |
+| 规则闭环 | 物理、撤回、溅水回退、轨迹预演、起手示范、门槛与印记条件一致 | `RiverPhysics.gd`、`ShotLens.gd`、`Opening.gd` |
+| 首页和图卷 | 直接打开首页，主操作反映正式进度；图卷、最佳、印记及试关共用 4×8 分页。设置和返回按入口分流 | `RiverNav.gd`、`MenuPaint.gd`、`River.gd`、`RiverHUD.gd` |
+| 同网双人 | 房主选地址，加入方填 IPv4 + 六位码；双方就位，房主裁定、回合确认、结算、换先手、离房与错误恢复。对战板号 100–103 与剧情分开 | `LanTable.gd`、`LanWire.gd`、`LanDuel.gd`、`LanPaint.gd`、`MoonMatch.gd` |
+| 防误触、可读性 | 试关提示与退出触区分离；锁/羽纹/序号避让；桌面和安卓使用同一正文子集，避免混排缺字 | `NightPaint.gd`、`Diorama.gd`、`art/path_star.gdshader`、`art/RiverText.otf` |
+| 进度 | 兼容 8/12 关旧格式，32 关新档写明确长度，拒绝缺项和多余行。剧情最高 1,190 币；价格和 AI 奖励不变。练习/同网不计正式账 | `LocalTrail.gd`、`Shop.gd`、`ShopPaint.gd`、`River.gd` |
+| 导出 | 版本码 230、横屏、双 ABI，保留私测 `duel_lab`；新增 `INTERNET` 供直接局域网，保留 `VIBRATE` | `project.godot`、`export_presets.cfg` |
+| 测试和开发工具 | 新增首页、夜航、传输边界、网络同步、双进程、冻结包图形复验和 JSON 物理见证。旧断言按新首页与分页调整 | `checks/`、`tools/verify.py`、`tools/apk_payload.py`、`tools/witness.gd`、`tools/subset_body.py` |
+
+**在候选构建上抓到并修复的两个例子：** 试关「不存档」原本碰到扩大过的退出热区，现用真实热区顶边安排，并消费手势；首景慢载时积压的合法心跳占满控制消息配额，现按已配对的同版完整心跳独立限流，不扩大控制、字节与无响应时限。复验和未覆盖设备见 [开发设计说明](DEVELOPMENT-DESIGN-v2.3.0.md)。
+
+---
+
+以下为较早版本的变更记录，包名、权限与关数只适用于相应历史版本。
+
 # 2.2.1 与 2.2.0 的差异
 
 本轮只修一处试关可读性问题，另设独立私测包。旧版完整源码档 `Lantern220-Source.zip` 的 SHA-256：`b35c3752439a09824746e917bd21adec046fa7ca39ef463f6eb838a97c17153c`。

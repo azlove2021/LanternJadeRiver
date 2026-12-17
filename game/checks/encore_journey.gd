@@ -81,22 +81,33 @@ func run():
  for row in FIX.CASES:cases[row[0]]=row
  var names=["1_lamp","2_bridge","3_double","4_bank","5_white","6_bank","7_split","8_red","9_gold","10_east","11_relay","12_red","2_dry","3_direct","4_jade","5_dry","8_jade","9_both","10_west","11_roof","12_gold"]
  var levels=[1,2,3,3,4,5,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21]
+ var extras=[]
+ var base=[]
+ for row in preload("res://checks/voyage_routes.gd").CASES:
+  cases[row[0]]=row
+  if row[0].ends_with("b"):extras.append(row[0])
+  else:base.append(row[0])
+ names=names.slice(0,12)+base+names.slice(12)+extras
+ for i in 25:levels.append(22+i)
  var turns=0
  await open_game()
+ ck(h.panel=="home","cold start on title")
+ await hit("start")
  ck(h.Trails.count_marks(h.awards)==0,"fresh profile")
  ck(h.last_available()==0,"only first skin unlocked")
  for i in names.size():
   var key=names[i]
   var id=int(cases[key][1])
-  if i>0 and i<12:await hit("next")
-  elif i==12:await hit("pursue")
-  elif i>12:
+  if i>0 and i<32:await hit("next")
+  elif i==32:await hit("pursue")
+  elif i>32:
    if not h.hud.hitmap.has("seals"):await hit("map")
    await hit("seals")
-   if h.encore!=(id>=8):await hit("switchtab")
+   await hit("page_"+str(floori(id*.125)))
+   await hit("detail_"+str(id))
    await hit("level"+str(id))
   ck(h.panel=="play" and h.level==id,"entered "+key)
-  if i>=12:
+  if i>=32:
    ck(not h.tracking.is_empty(),"pursue "+key)
    if id==3:ck(h.tracking.hint=="先收青珠","half seal course")
   if h.panel!="play" or h.level!=id:
@@ -105,7 +116,10 @@ func run():
    return
   for dx in cases[key][3]:
    var turn=h.g.turn
-   drag(dx)
+   if id>=12:
+    var delta=Vector2(dx.x,dx.y*h.sw).normalized()*dx.length()/h.P.LIMIT*s*h.TRAVELS[h.travel]
+    drag([delta.x,delta.y])
+   else:drag(dx)
    turns+=1
    ck(h.g.turn==turn+1,"accepted "+key+" "+str(dx))
 
@@ -121,7 +135,7 @@ func run():
    if tier==4:await snap("last-skin")
    await hit("inlay")
    ck(h.panel=="win" and h.equipped==tier,"equipped "+key)
-  if i in [2,11,20]:
+  if i in [2,11,20,31,45]:
    await round_trip()
    await snap("story-"+key)
   print("REG ",key, " marks=",h.Trails.count_marks(h.awards)," tier=",h.equipped)
@@ -129,7 +143,7 @@ func run():
  await hit("pursue")
  ck(h.panel=="seals","all collected page")
  await snap("all-marks")
- await hit("switchtab")
+ await hit("page_0")
  await snap("story-marks")
  var keep=h.best.duplicate()
  var old=h.awards.duplicate()
@@ -139,6 +153,7 @@ func run():
  await open_game()
  ck(h.best==keep and h.awards==old,"full ledger on reopen")
  ck(h.equipped==4 and h.last_available()==4,"pearl and rank retained")
+ ck(h.shop.balance()==1190 and h.best.count(0)==0 and h.saved_films.size()==32,"fresh reload of all official progress")
  print("JOURNEY ",n," checks, ",turns," strokes, ",h.Trails.count_marks(h.awards)," seals, errs=",errs)
  h.queue_free()
  await process_frame

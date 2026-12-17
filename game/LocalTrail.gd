@@ -10,11 +10,21 @@ const TYPES={"touch":{"left":TYPE_BOOL,"guide":TYPE_BOOL,"precise":TYPE_BOOL,"as
 static func valid(config):
  for section in TYPES:
   for key in TYPES[section]:
-   if typeof(config.get_value(section,key,null))!=TYPES[section][key]:return false
+   if not config.has_section_key(section,key) or typeof(config.get_value(section,key))!=TYPES[section][key]:return false
  var signed_profile=config.has_section_key("touch","pearl")
  var n=12 if signed_profile else 8
+ # Explicit counts protect new saves against truncated rows. Untagged legacy
+ # records contain 8 or 12 entries only. Reject phantom, partial new chapters.
+ if config.has_section_key("trail","size"):
+  if not signed_profile or config.get_value("trail","size",null)!=32:return false
+  n=32
+ elif config.has_section_key("result","12") or config.has_section_key("awards","12"):
+  return false
+ for keyset in ["result","awards"]:
+  if not config.has_section(keyset) or config.get_section_keys(keyset).size()!=n:return false
  for i in n:
   for name in ["result","awards"]:
+   if not config.has_section_key(name,str(i)):return false
    var v=config.get_value(name,str(i),null)
    if typeof(v)!=TYPE_INT or v<0:return false
  if signed_profile:
