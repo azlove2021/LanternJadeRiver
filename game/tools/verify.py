@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 ROOT=Path(__file__).resolve().parent.parent
-CORE=['touch','lift_endpoint','reaim_ui_probe','feedback','encore_return','first_touch','lens_and_precision','retake','view_controls','checkpoint_run','first_envelope','lift_safety','levels_and_routes','encore_routes','album','postcards']
+CORE=["duel_ui","duel_rules","market_journey",'touch','lift_endpoint','reaim_ui_probe','feedback','encore_return','first_touch','lens_and_precision','retake','view_controls','checkpoint_run','first_envelope','lift_safety','levels_and_routes','encore_routes','album','postcards']
 EXTRA=['all_stress','opening','opening_sweep','route_tolerance','encore_journey','coach','visible_reach','route_stress','polish_ui','return_balance','lean_local','balance_modes']
 
 def isolated():

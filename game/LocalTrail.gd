@@ -20,7 +20,7 @@ static func valid(config):
  if signed_profile:
   if typeof(config.get_value("touch","pearl",null))!=TYPE_INT:return false
   if typeof(config.get_value("touch","quiet_motion",null))!=TYPE_BOOL:return false
- return true
+ return preload("res://Shop.gd").valid(config)
 static func load_checked(path):
  if not FileAccess.file_exists(path):return null
  var f=FileAccess.open(path,FileAccess.READ)

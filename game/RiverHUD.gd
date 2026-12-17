@@ -1,6 +1,7 @@
 extends Node2D
 ## Brass-edged lacquer, silk, vermilion knots and a tiny koi accompanist.
 const Read=preload("res://ReaimRead.gd")
+const MarketPaint=preload("res://ShopPaint.gd")
 var witness={}
 var balance={}
 var seen_recapture=false
@@ -730,7 +731,7 @@ func hand_hint(player):
 func scene_wind():
  # Borders breathe; no particle or opaque decoration crosses a scoring route.
  if host.quiet_motion or host.moved_view() or host.viewing:return
- var theme=host.THEME[host.level]
+ var theme=host.THEME[host.level if host.duel==null else Moon.THEMES[host.duel.round_no]]
  var tm=host.t
  var steady=not host.aim.armed and not host.has_draft()
  var frame_alpha=.91 if steady else .48
@@ -906,7 +907,8 @@ func result_page():
  var fish=c+Vector2(-457.+63.*leap,-16.-197.*leap+(0. if host.quiet_motion else 5.*sin(host.t*2.7)))*fit
  var words="双灯同明" if host.g.double_goal else ("一弹点灯" if host.g.turn==1 else "收珠入卷")
  heading(c,words,-328,82)
- spirit(fish,198.+46.*sin(leap*PI),-.06+.34*leap+(0. if host.quiet_motion else .04*sin(host.t*2.)),false,.98)
+ if host.trial.is_empty():spirit(fish,198.+46.*sin(leap*PI),-.06+.34*leap+(0. if host.quiet_motion else .04*sin(host.t*2.)),false,.98)
+ else:button("end_trial","退出试关",c+Vector2(-357,-222)*fit,238,89,true)
  text("%s · %d 弹"%[b.name,host.g.turn],c-Vector2(0,241)*fit,legible(31.),FADE)
  var stars=3 if host.g.turn<=b.par else (2 if host.g.turn<=b.par+2 else 1)
  for i in 3:
@@ -915,7 +917,8 @@ func result_page():
   glint(a,size+6.,Color("814720") if i<stars else SAND)
   glint(a,size,Color("f1a536") if i<stars else PARCH)
   if i<stars:glint(a,size*.53,Color("fff3a8"))
- text("最佳 %d 弹 · 三星 %d 弹"%[host.best[host.level],b.par],c-Vector2(0,64)*fit,legible(30.),INK)
+ var gain=" · 金币 +%d"%host.shop.last_gain if host.shop.last_gain>0 and host.trial.is_empty() else ""
+ text(("最佳%d弹 · 三星%d弹"%[host.best[host.level],b.par])+gain,c-Vector2(0,64)*fit,legible(30.),INK,false,0,INK,637.)
  var complete=true
  for item in Trails.marks(host.level):
   if (host.awards[host.level]&item.bit)!=item.bit:complete=false
@@ -931,6 +934,7 @@ func result_page():
   note="本幅灯印已集齐" if not host.record_changed else "新纪录 · 本幅灯印已集齐"
  elif not host.tracking.is_empty():
   note="再试「"+host.tracking.name+"」 · "+host.tracking.hint
+ if not host.trial.is_empty():note="试关结束 · 不计成绩"
  text(note,c+Vector2(0,6)*fit,legible(35.),RED,true,0,INK,911.)
  var ending=host.level+1>=host.boards.size() or host.best.find(0)<0
  var pending=host.next_badge
@@ -955,6 +959,8 @@ func guard_page():
  button("abandon","确认重来" if same else "确认换关",c+Vector2(192,142)*fit,325,105,true)
 func options():
  var c=modal(1190,912*tall)
+ if not host.trial.is_empty():button("end_trial","退出试关",c+Vector2(-393,-365*tall)*fit,261,92,true)
+ elif not host.g.in_motion and not host.g.won and not host.has_draft():button("duel","AI 对战",c+Vector2(-393,-365*tall)*fit,261,92,true)
  heading(c,"随手调",-360*tall,64)
  button("reading","大字·开" if large_print else "大字·关",c+Vector2(393,-365*tall)*fit,261,92,large_print)
  text("想瞄得更准？试试「松手微调」",c-Vector2(0,290*tall)*fit,legible(27.),FADE)
@@ -1092,6 +1098,9 @@ func cabinet():
  var earned=host.last_available()
  var needed=host.COST[current]-marks
  heading(c,"藏珠阁",-358,64)
+ if host.trial.is_empty():
+  button("shop","灯市 · %d 金币"%host.shop.balance(),c+Vector2(-405,-371)*fit,329,83,true)
+  if host.equipped>=5:text("正戴 · "+host.shop.TITLES[host.equipped-5],c+Vector2(399,-366)*fit,legible(33.),TEAL,false,0,INK,314.)
  text("灯印 %d/%d · 只换花纹，不改弹力"%[marks,host.Trails.total_marks()],c+Vector2(0,-284)*fit,legible(29.),FADE)
  for i in host.INLAYS.size():
   var p=c+Vector2((i-2)*238,-85)*fit
@@ -1291,16 +1300,33 @@ func _draw():
  hitmap={}
  visible_tags={}
  gesture_box=Rect2()
+ if host.duel!=null or host.panel.begins_with("duel_"):
+  match host.panel:
+   "play":duel_table()
+   "duel_lobby":duel_lobby()
+   "duel_help":duel_pause()
+   "duel_score":duel_finish()
+   "duel_leave","duel_leave_score":duel_exit()
+   "duel_lab":duel_lab()
+   "duel_jump":duel_jump()
+  if host.store_time>0.:
+   var err_at=Vector2(safe.get_center().x,safe.end.y-54.*fit)
+   box(Color("592329"),Vector2(804.,65.),err_at,17.)
+   text(host.store_note,err_at,legible(29.),GOLD,false,0,DEEP,755.)
+  return
  if host.panel=="play":
   draw_read()
   scene_wind()
   actors()
+  MarketPaint.aids(self)
   trail_preview()
   mark_witness()
   effects()
   toolbar()
   pad()
   hint()
+  duel_entry()
+
  else:
   match host.panel:
    "win":result_page()
@@ -1310,6 +1336,7 @@ func _draw():
    "postcards":postcard_page()
    "seals":seal_book()
    "cabinet":cabinet()
+   "shop":MarketPaint.shop(self)
    "help":how_to()
    "lesson":lesson_page()
    "guard":guard_page()
@@ -1334,4 +1361,238 @@ func show_mini(at,board):
  for b in board.beads:bead(at+b.at*scale*fit,3.45,BEADS[b.color],BEADS[b.color].darkened(.21))
  bead(at+board.start*scale*fit,3.45,BLUE,Color("3e83c6"))
 
+
+
+# 争月 · lacquer tally cards and blue/red enamel circles.
+const Moon=preload("res://MoonMatch.gd")
+const PLAYER=Color("a9f4fa")
+const RIVAL=Color("ffb999")
+func duel_entry():
+ if host.g.in_motion or host.replaying or host.has_draft() or host.g.won or host.aim.armed or host.aim.locked:return
+ var at=Vector2(safe.position.x+(maxf(128.,touch_span*.5+12.))*fit if not host.left_hand else safe.end.x-(maxf(128.,touch_span*.5+12.))*fit,safe.end.y-187.*fit)
+ if near_ball(hit_rect(at,221.,90.),true):return
+ var practice=not host.trial.is_empty()
+ button("end_trial" if practice else "duel","退出试关" if practice else "AI 对战",at,213.,87.,true)
+ if practice:
+  # A solid caption keeps the trial warning legible over the lion and lanterns.
+  var z=minf(legible(34.),46.)
+  var size=Vector2(z*3.+26.,z*1.4)
+  var tag=at-Vector2(0.,49.+size.y*.5)*fit
+  if near_ball(rect_for(tag,size.x,size.y),true):return
+  box(DEEP,size,tag,16.)
+  text("不存档",tag,z,GOLD,false,0,INK,size.x-14.)
+ if not practice and host.g.turn==0:
+  tassel(at+Vector2(-76,42)*fit,.70)
+  glint(at+Vector2(84,-36)*fit,9.,GOLD)
+func moon_chart(at,r):
+ for j in 3:
+  var radius=r*[1.,.68,.36][j]
+  circ(at,radius+3.,GOLD)
+  circ(at,radius,[Color("15515d"),Color("288b82"),Color("e99e3a")][j])
+  arc(at,radius-6.,.26,2.72,Color(PARCH,.57),1.8)
+ glint(at,r*.19,WHITE)
+func lunar_rules(c,y):
+ text("月心 3 分    ·    内圈 2 分    ·    外圈 1 分    ·    圈外 0 分",c+Vector2(0,y*tall)*fit,legible(37.),RED,false,0,INK,1100)
+func rival_buttons(c,y):
+ for i in 3:
+  button("duel"+str(i),Moon.SKILLS[i]+" · "+Moon.RIVALS[i],c+Vector2((i-1)*365.,y*tall)*fit,341,98,i==host.rival)
+func duel_lobby():
+ var c=modal(1238,901*tall)
+ heading(c,"争月",-346*tall,89.)
+ button("shop","灯市 · %d 金币"%host.shop.balance(),c+Vector2(-398,-337*tall)*fit,344,95)
+ moon_chart(c+Vector2(405,-332*tall)*fit,75.)
+ text("离线 AI 对战   ·   我执蓝珠，对手执红珠",c+Vector2(0,-247*tall)*fit,legible(36.),FADE,false,0,INK,1010)
+ lunar_rules(c,-170)
+ text("每景各弹两次，停稳一起算分。可把对手撞出去！",c+Vector2(0,-101*tall)*fit,legible(35.),INK,false,0,INK,1105)
+ text("四景轮流先手，总分高者胜。同分比月心次数，再同分算和。",c+Vector2(0,-41*tall)*fit,legible(30.),FADE,false,0,INK,1107)
+ rival_buttons(c,85)
+ text(Moon.STYLES[host.rival],c+Vector2(0,205*tall)*fit,legible(34.),TEAL,false,0,INK,976)
+ button("duel_back","返回闯关",c+Vector2(-385,330*tall)*fit,305,96)
+ if host.lab_enabled():button("duel_lab","私测工具",c+Vector2(-40,330*tall)*fit,310,96)
+ button("duel_play","开局 · 你先手",c+Vector2(343,330*tall)*fit,372,108,true)
+func duel_pause():
+ var c=modal(1224,890*tall)
+ heading(c,"暂歇",-347*tall,70)
+ text("争月  ·  "+host.g.board.name+"    /    对手："+Moon.RIVALS[host.rival],c+Vector2(0,-250*tall)*fit,legible(38.),TEAL,false,0,INK,1090)
+ lunar_rules(c,-155)
+ text("拉向反方向蓄力，松手弹蓝珠。可撞开红珠，也可借岸反弹。",c+Vector2(0,-74*tall)*fit,legible(34.),INK,false,0,INK,1098)
+ text("各弹两次，只看最终珠心，压线算内圈。中途的分数不入账。",c+Vector2(0,-7*tall)*fit,legible(34.),INK,false,0,INK,1098)
+ text("四景总分相同，比较月心次数；再相同则平局。",c+Vector2(0,56*tall)*fit,legible(32.),FADE,false,0,INK,1098)
+ button("precision","松手微调" if host.precise else "松手即弹",c+Vector2(-359,161*tall)*fit,330,91,host.precise)
+ button("guide","球路 · 开" if host.guide else "球路 · 关",c+Vector2(0,161*tall)*fit,330,91,host.guide)
+ button("reduce","动效 · 轻柔" if host.quiet_motion else "动效 · 完整",c+Vector2(359,161*tall)*fit,330,91,host.quiet_motion)
+ button("duel_home","退出对战",c+Vector2(-205,332*tall)*fit,357,97)
+ button("duel_back","继续对战",c+Vector2(205,332*tall)*fit,357,97,true)
+func duel_exit():
+ var c=modal(962,584*tall)
+ heading(c,"退出对战",-178*tall,68)
+ text("本场分数不保留，闯关进度不受影响。",c-Vector2(0,26*tall)*fit,legible(37.),FADE,false,0,INK,838)
+ button("duel_quit","退出",c+Vector2(-188,150*tall)*fit,311,96)
+ button("duel_back","留在对战",c+Vector2(188,150*tall)*fit,311,96,true)
+func duel_finish():
+ var d=host.duel
+ var c=modal(1220,902*tall)
+ var final=d.round_no==3
+ var now=d.ledger[-1].score
+ var title=("你赢了" if d.victor()==0 else ("对手获胜" if d.victor()==1 else "平分秋色")) if final else Moon.ARENAS[d.round_no]
+ if final and d.victor()==0:victory_confetti(c,host.t-host.won_time)
+ heading(c,title,-350*tall,76)
+ if d.sandbox:text("私测 · 不存档",c+Vector2(-424,-341*tall)*fit,32.,RED,false,0,INK,269)
+ else:spirit(c+Vector2(-433,-318*tall)*fit,174.,.11)
+ var reward="  ·  金币 +%d"%host.shop.last_gain if host.shop.last_gain>0 and not d.sandbox else ""
+ text("四景结算"+reward if final else "第 %d / 4 景 · 已结算"%(d.round_no+1),c+Vector2(0,-260*tall)*fit,legible(32.),FADE,false,0,INK,755)
+ for i in 2:
+  var at=c+Vector2((i*2-1)*263,-122*tall)*fit
+  plaque(at,477,186*tall,i==1)
+  bead(at+Vector2(-157,-41*tall)*fit,19,BEADS[i],GOLD)
+  text("我 · 蓝珠" if i==0 else Moon.RIVALS[d.strength]+" · 红",at+Vector2(33,-44*tall)*fit,legible(37.),WHITE,false,0,INK,341)
+  text("总分 %d   本景 +%d"%[d.sums[i],now[i]],at+Vector2(0,35*tall)*fit,legible(43.),GOLD,false,0,INK,425)
+ var rows=[]
+ for i in d.ledger.size():
+  var s=d.ledger[i].score
+  rows.append("%s   %d : %d"%[LETTERS[d.offset+i],s[0],s[1]])
+ text("     ".join(rows),c+Vector2(0,41*tall)*fit,legible(34.),INK,false,0,INK,1095)
+ var note="月心次数    %d : %d"%[d.hearts[0],d.hearts[1]]
+ if d.sandbox:note+="    ·    预置分 %d : %d"%[d.seeds[0],d.seeds[1]]
+ text(note,c+Vector2(0,114*tall)*fit,legible(32.),FADE,false,0,INK,1085)
+ var verdict="下一景 · "+Moon.ARENAS[mini(d.round_no+1,3)]+"    /    "+("你先弹" if (d.first+d.round_no+1)%2==0 else "对手先弹")
+ if final:verdict="总分相同，月心次数定胜负" if d.sums[0]==d.sums[1] and d.victor()>=0 else ("总分、月心次数都相同" if d.victor()<0 else "四景合计，总分高者胜")
+ text(verdict,c+Vector2(0,212*tall)*fit,legible(38.),RED,false,0,INK,1055)
+ if final:
+  button("duel_home","返回闯关",c+Vector2(-377,335*tall)*fit,308,93)
+  button("duel_choose","换对手",c+Vector2(-45,335*tall)*fit,308,93)
+  button("duel_again","换先手再战",c+Vector2(333,335*tall)*fit,391,104,true)
+ else:
+  button("duel_home","退出",c+Vector2(-206,335*tall)*fit,342,93)
+  button("duel_next","下一景",c+Vector2(206,335*tall)*fit,350,104,true)
+func duel_lab():
+ var c=modal(1230,915*tall)
+ heading(c,"私测工具",-354*tall,67)
+ button("duel_jump","十二关任选",c+Vector2(402,-348*tall)*fit,287,90,true)
+ text("练习不存档 · 选择起始景，再预设此前累计分",c+Vector2(0,-255*tall)*fit,legible(32.),RED,false,0,INK,1050)
+ for i in 4:
+  button("arena%d"%i,Moon.ARENAS[i],c+Vector2((i-1.5)*277,-159*tall)*fit,258,91,host.lab_at==i)
+ for i in 2:
+  var p=c+Vector2((i*2-1)*298,11*tall)*fit
+  var key="blue" if i==0 else "red"
+  var cap=host.lab_at*3
+  button(key+"_less","−",p-Vector2(167,0)*fit,145,93)
+  button(key+"_more","+",p+Vector2(167,0)*fit,145,93)
+  text(("蓝 " if i==0 else "红 ")+str(host.lab_score[i])+"/"+str(cap),p,legible(36.),TEAL if i==0 else RED,false,0,INK,181)
+ rival_buttons(c,181)
+ text("预置分按最少月心次数模拟",c+Vector2(0,260*tall)*fit,legible(27.),FADE,false,0,INK,1027)
+ button("duel_back","返回",c+Vector2(-216,355*tall)*fit,366,91)
+ button("lab_play","开始练习",c+Vector2(216,355*tall)*fit,366,94,true)
+func duel_jump():
+ var c=modal(1230,915*tall)
+ heading(c,"试关",-355*tall,63)
+ text("试关中不会写入成绩、印记或续局",c+Vector2(0,-280*tall)*fit,legible(34.),RED,false,0,INK,1060)
+ for i in 12:
+  var p=c+Vector2((i%4-1.5)*278,(-172+floori(i/4.)*171)*tall)*fit
+  button("jump_%d"%i,host.boards[i].name,p,252,97,i>=8)
+ button("duel_back","返回私测工具",c+Vector2(0,343*tall)*fit,352,93)
+
+func duel_table():
+ var d=host.duel
+ var g=host.g
+ var top=safe.position.y+(touch_span*.5+4.)*fit
+ var left=safe.position.x
+ var right=safe.end.x
+ var active=d.shooter
+ var busy=host.aim.armed or host.has_draft()
+ var score=d.standings()
+ scene_wind()
+ if not g.in_motion and not busy and not host.moved_view() and d.stage!="reveal":
+  # Tiny inlaid numerals sit on the scoring rings and yield to either bead.
+  for i in 3:
+   var offset=Vector2([.0,.768,1.375][i],0)
+   if d.round_no==1:offset=offset.rotated(PI*.5)
+   var p=host.land.on_screen(offset,.019)
+   if near_ball(rect_for(p,39.,39.),true):continue
+   circ(p,18.,Color(DEEP,.92))
+   text(str(3-i),p,28.,GOLD)
+ if not g.in_motion and not host.viewing:
+  for i in 2:
+   var pos=host.land.on_screen(g.p[i],P.R)
+   var rad0=host.land.upward_size(g.p[i])/fit+1.6
+   arc(pos,rad0,0.,TAU,Color(DEEP,.88),4.)
+   arc(pos,rad0,0.,TAU,PLAYER if i==0 else RIVAL,1.9)
+ if d.stage in ["aim","think","show"] and not host.viewing:
+  var world=g.p[active]
+  var q=host.land.on_screen(world,P.R)
+  var rad=host.land.upward_size(world)/fit+8.
+  arc(q,rad,0.,TAU,DEEP,5.)
+  arc(q,rad,0.,TAU,PLAYER if active==0 else RIVAL,2.45)
+  var a=host.t*1.44 if not host.quiet_motion else -.8
+  arc(q,rad+5.,a,a+1.55,GOLD,3.)
+  if d.stage=="show":cue(world,d.pull,0.)
+ if d.stage=="reveal":
+  for i in 2:
+   var color=PLAYER if i==0 else RIVAL
+   var tip=host.land.on_screen(g.p[i],P.R)
+   var outward=Vector2(-1. if i==0 else 1.,-.62)
+   if (tip.x-safe.get_center().x)*outward.x>safe.size.x*.38:outward.x*=-1.
+   if tip.y<safe.position.y+252.*fit:outward.y=.62
+   if not safe.has_point(tip):continue
+   var rise=1. if host.quiet_motion else smoothstep(0.,.26,d.elapsed)
+   var pos=tip+outward*fit*(93.+13.*rise)
+   var unit=(pos-tip).normalized()
+   var edge=tip+unit*(host.land.upward_size(g.p[i])+6.*fit)
+   ink_line(edge,pos,DEEP,4.)
+   ink_line(edge,pos,color,2.)
+   circ(pos,33.,DEEP)
+   arc(pos,31.,0.,TAU,color,3.)
+   text("+%d"%score[i],pos,33.,color)
+ if d.stage!="show":trail_preview()
+ effects()
+ var actions=[["duel_help","暂停"],["center","归位"] if host.moved_view() else ["guide","球路"]]
+ if host.has_draft():actions=[["confirm","出珠"],["withdraw","收杆"]]
+ var size=maxf(183.,touch_span+6.)
+ for i in 2:
+  var key=actions[i][0]
+  button(key,actions[i][1],Vector2(right-(size*(i+.5)+6.)*fit,top),178,84,key in ["confirm","center"] or (key=="guide" and host.guide))
+ var span=minf(1141.,safe.size.x/fit-2.*size-33.)
+ var mid=Vector2(left+(span*.5+14.)*fit,top)
+ var bar=span*.313
+ var name="练习" if d.sandbox else g.board.name
+ var header="%s  %d / 4"%[name,d.round_no+1]
+ var caption="停稳结算" if d.stage=="reveal" else (("你" if active==0 else "AI")+" · 第 %d 弹"%(1+floori((g.turn-int(g.in_motion))*.5)))
+ var lines=clampf(legible(32.)/42.,1.,1.39)
+ plaque(mid,span,122.*lines)
+ text(header,mid+Vector2(0,-25*lines)*fit,legible(31.),GOLD,false,0,INK,span-2*bar-32.)
+ text(caption,mid+Vector2(0,27*lines)*fit,legible(36.),WHITE,false,0,INK,span-2*bar-32.)
+ for i in 2:
+  var sign_i=i*2-1
+  var at=mid+Vector2(sign_i*(span-bar)*.5,0.)*fit
+  var side=at-Vector2(sign_i*bar*.5,0.)*fit
+  ink_line(side-Vector2(0,43*lines)*fit,side+Vector2(0,43*lines)*fit,Color(GOLD,.68),1.5)
+  var who="蓝 · 我" if i==0 else "红 · AI"
+  if i==1 and bar>295.:who="红 · "+Moon.RIVALS[d.strength]
+  var color=PLAYER if i==0 else RIVAL
+  text(who+"   "+str(d.sums[i]),at+Vector2(0,-25*lines)*fit,legible(36.),color,false,0,INK,bar-37.)
+  var status=("本景 +%d" if d.stage=="reveal" else "暂计 %d 分")%score[i]
+  text(status,at+Vector2(0,26*lines)*fit,legible(30.),WHITE,false,0,INK,bar-32.)
+  if active==i and d.stage!="reveal":glint(at+Vector2(sign_i*(bar*.5-21.),0)*fit,9.,GOLD)
+ var msg=""
+ if d.stage=="aim":
+  pad()
+  msg="朝月心反向拉，松手弹蓝珠" if not host.precise else "反向拉，松手微调，再点出珠"
+  if g.turn==0 and d.round_no==0 and not host.moved_view():msg="空处下拉约 30%，把蓝珠送到月心"
+  elif g.turn==2:msg="你还剩一弹，对手随后收尾"
+  elif g.turn==3:msg="本景最后一弹，试试把红珠撞开"
+  elif d.round_no==3 and not host.moved_view():msg="向右借上方石柱，把蓝珠弹回月心"
+  elif d.round_no>0:msg="先从两侧绕开石柱，再抢月心"
+  if host.notice_t>0.:msg=host.brief
+  if busy:
+   msg="拉回起点收杆" if host.current_pull().length()<=P.DEAD else ("松手微调" if host.precise else "松手出珠")
+   if host.has_draft():msg="横滑调角，竖滑调力，点出珠"
+   if host.guide and not host.prediction.is_empty():
+    var paths=host.prediction.paths
+    msg+="  ·  预计蓝 %d 红 %d"%[Moon.points(paths[0][-1]),Moon.points(paths[1][-1])]
+ elif d.stage=="think":msg=Moon.RIVALS[d.strength]+"正在选路"
+ elif d.stage=="show":msg="对手瞄准  ·  力度 %d%%"%roundi(P.power(d.pull.length())*100.)
+ elif d.stage=="reveal":msg="两珠停稳，本景分数入账"
+ elif d.stage=="rolling":msg="暂计落点  ·  这景还没结算"
+ if host.aim.locked:msg="双指看棋盘，松手不会出珠"
+ if msg!="":readout(msg,GOLD if d.stage=="show" else WHITE,32.)
 

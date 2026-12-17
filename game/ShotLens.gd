@@ -121,7 +121,7 @@ static func preview(g,pull):
  var buttons=false
  var speed=0.
  for i in g.p.size():tracks.append([g.p[i]])
- for t in 700:
+ for t in (1240 if g.board.get("moon",false) else 700):
   ghost.tick()
   if not ghost.pulses.is_empty():
    for e in ghost.pulses:
@@ -152,5 +152,12 @@ static func preview(g,pull):
      pts[-1]=end
     else:pts.append(end)
   if not ghost.in_motion:break
+ if g.board.get("moon",false) and not ghost.in_motion:
+  # Path simplification drops sub-3 mm segments. Preserve precise endpoints
+  # on this table because the last half-millimetre may cross a score ring.
+  for i in tracks.size():
+   if tracks[i].size()==1:
+    if tracks[i][0]!=ghost.p[i]:tracks[i].append(ghost.p[i])
+   else:tracks[i][-1]=ghost.p[i]
  if failed:gone.clear()
  return {"paths":tracks,"contacts":hits,"splash":failed,"hazard":splash,"switch":buttons,"won":ghost.won,"sunk":gone,"skip":skipped,"fast_at":fast_at,"fast_id":fast_id,"cue_block":cue_block,"hit_id":ghost.first_target,"hit":ghost.crossing,"turn":ghost.turn}

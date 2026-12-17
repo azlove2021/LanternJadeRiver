@@ -2,6 +2,7 @@ extends Node3D
 ## Input orchestrator. No physics in UI, no velocity sampled from a release.
 const BestReel=preload("res://BestReel.gd")
 var archive=null
+var shop=preload("res://Shop.gd").new(self)
 var landscape=0
 var pristine=false
 var postcard_return="map"
@@ -177,13 +178,17 @@ func last_available():
 func show_cabinet():
  if panel=="win":returned_panel="win"
  cabinet_return=panel
- inspected=unlocked if panel=="win" and unlocked>=0 else equipped
+ inspected=unlocked if panel=="win" and unlocked>=0 else (equipped if equipped<INLAYS.size() else 0)
  panel="cabinet"
 func set_inlay(i):
  if i<0 or i>last_available():return
+ var former=equipped
  equipped=i
+ if trial.is_empty() and not write_progress():
+  equipped=former
+  return false
  if land.has_method("set_skin"):land.set_skin(equipped)
- write_progress()
+ return true
 func act_on_inlay():
  if inspected<0 or inspected>=INLAYS.size():return
  if inspected>last_available():
@@ -191,7 +196,7 @@ func act_on_inlay():
   if not task.is_empty():encore=int(task.id)>=STORY
   panel="seals"
   return
- set_inlay(inspected)
+ if not set_inlay(inspected):return
  if sound_on:burst_audio("clear",1.02+equipped*.06,-12.)
  panel=returned_panel
  if panel=="play":present("已戴上「"+INLAYS[equipped]+"」 · 只换花纹，手感不变",1.6)
@@ -343,7 +348,8 @@ func read_prefs():
  music_on=bool(config.get_value("sound","music",true))
  quiet_motion=bool(config.get_value("touch","quiet_motion",false))
  var liked=int(config.get_value("touch","pearl",0))
- equipped=liked if liked>=0 and liked<=last_available() else 0
+ shop.restore(config)
+ equipped=liked if (liked>=0 and liked<=last_available()) or (liked<8 and shop.owns(liked)) else 0
 # The checkpoint stores controls, not executable objects or an untrusted live state.
 # Replay fixed-size float32 pairs to recreate exact undo history and medal evidence.
 const SAVE_MAGIC=0x4a525632
@@ -351,6 +357,7 @@ const RULESET=2026121602
 const RUNFILE="user://lantern-run.bin"
 const MAX_SAVED_SHOTS=256
 func checkpoint_run():
+ if duel!=null or not trial.is_empty():return false
  if replaying or g.in_motion:return
  var n=0 if g.won or film.size()>MAX_SAVED_SHOTS else film.size()
  var data=PackedByteArray()
@@ -395,26 +402,38 @@ func resume_run():
  land.show_frame(g,1.,1.)
  present("已续上上局，继续弹或撤回都行",2.1)
  return true
-func write_progress():
- for i in best.size():
-  config.set_value("result",str(i),best[i])
-  config.set_value("awards",str(i),awards[i])
- config.set_value("touch","left",left_hand)
- config.set_value("touch","pearl",equipped)
- config.set_value("touch","quiet_motion",quiet_motion)
- config.set_value("touch","reading",hud.large_print)
- config.set_value("touch","guide",guide)
- config.set_value("touch","assist",assist)
- config.set_value("touch","precise",precise)
- config.set_value("touch","travel",travel)
- config.set_value("sound","vibration",vibration)
- config.set_value("sound","on",sound_on)
- config.set_value("sound","music",music_on)
- config.set_value("trail","resume",level+1 if g.won and level+1<boards.size() and best[level+1]==0 else level)
- var status=LocalTrail.save(config)
+func write_progress(for_duel=false):
+ if not trial.is_empty():return false
+ if for_duel:
+  if duel==null or duel.sandbox or duel.stage!="reveal" or duel.round_no!=3 or duel.ledger.size()!=4 or duel.strikes.size()!=16:return false
+ elif duel!=null:return false
+ var next_profile=ConfigFile.new()
+ if not config.get_sections().is_empty():
+  if next_profile.parse(config.encode_to_text())!=OK:return false
+ # A first duel can precede the first story save. Never serialize its active
+ # game or temporary controls. For a prior 12-chapter save only update market.
+ if not for_duel or not next_profile.has_section_key("touch","pearl"):
+  for i in best.size():
+   next_profile.set_value("result",str(i),best[i])
+   next_profile.set_value("awards",str(i),awards[i])
+  next_profile.set_value("touch","left",left_hand)
+  next_profile.set_value("touch","pearl",equipped)
+  next_profile.set_value("touch","quiet_motion",parked.get("quiet",quiet_motion) if for_duel else quiet_motion)
+  next_profile.set_value("touch","reading",hud.large_print)
+  next_profile.set_value("touch","guide",parked.get("guide",guide) if for_duel else guide)
+  next_profile.set_value("touch","assist",assist)
+  next_profile.set_value("touch","precise",parked.get("precise",precise) if for_duel else precise)
+  next_profile.set_value("touch","travel",travel)
+  next_profile.set_value("sound","vibration",vibration)
+  next_profile.set_value("sound","on",sound_on)
+  next_profile.set_value("sound","music",music_on)
+  next_profile.set_value("trail","resume",level+1 if not for_duel and g.won and level+1<boards.size() and best[level+1]==0 else level)
+ shop.store(next_profile)
+ var status=LocalTrail.save(next_profile)
  if status==FAILED:
   store_warning("进度暂未保存，请检查储存空间")
   return false
+ config=next_profile
  if status!=OK:store_warning("进度已保存，备份暂时不可用")
  return true
 func resize():
@@ -579,6 +598,12 @@ func update_archive(dt):
   land.show_frame(archive.game,clampf(archive.carry/P.STEP,0.,1.),dt if archive.playing else 0.)
  hud.queue_redraw()
 func back():
+ if panel=="shop":
+  shop.back()
+  return
+ if duel!=null or panel.begins_with("duel_"):
+  duel_back()
+  return
  if panel=="postcards":
   close_painting()
   return
@@ -617,6 +642,7 @@ func _notification(what):
  if what==NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():back()
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
   reset_input()
+  if duel!=null and panel=="play":panel="duel_help"
  if what==NOTIFICATION_APPLICATION_PAUSED:
   perf_pause=true
   if music!=null:music.stream_paused=true
@@ -674,7 +700,18 @@ func enter_board(index,look_for_mark=false):
  checkpoint_run()
  write_progress()
 func click(key):
+ if shop.click(key):return
  if key.begins_with("disabled:") or key=="":return
+ if duel!=null or panel.begins_with("duel_"):
+  burst_audio("quiet",1.,-10.)
+  duel_click(key)
+  return
+ if key=="duel" and panel in ["play","options"] and trial.is_empty():
+  duel_menu()
+  return
+ if key=="end_trial" and not trial.is_empty() and panel in ["play","options","win"] and not replaying:
+  end_trial()
+  return
  if panel=="postcards":
   if key=="clean" or key=="reveal":toggle_clean()
   elif key=="album_back":close_painting()
@@ -905,7 +942,7 @@ func finger(which,p,down,cancel=false):
    button_blocked=false
    last_touch=p
    return
-  var allow=panel=="play" and not replaying and not g.in_motion and not g.won and glow_delay<=0. and hud.safe.has_point(p)
+  var allow=panel=="play" and (duel==null or duel.can_shoot()) and not replaying and not g.in_motion and not g.won and glow_delay<=0. and hud.safe.has_point(p)
   aim.down(which,p,allow,ms)
   if panel=="play" and g.in_motion and not replaying and hud.safe.has_point(p):wait_for_stop=true
   if allow:
@@ -956,25 +993,27 @@ func finger(which,p,down,cancel=false):
   if guide:prediction=Lens.preview(g,draft)
   return
  start_shot(shot)
-func start_shot(shot):
+func start_shot(shot,bot=false):
  wait_for_stop=false
  var before=g.snapshot()
- if not g.launch(shot):return
- if not replaying:
+ if duel!=null:
+  if not duel.shoot(int(bot),shot):return
+ elif bot or not g.launch(shot):return
+ if not replaying and duel==null:
   recalled=Vector2.ZERO
   logbook.append(before)
   film.append(shot)
- release_pos=g.p[0]
+ release_pos=g.p[int(bot)]
  release_vec=shot
  release_time=t
  last_shot=shot
  var force=P.power(shot.length())
  burst_audio("flick",lerpf(.87,1.12,force),lerpf(-13.,-3.5,force))
- if not replaying:buzz(roundi(5.+8.*force))
+ if not replaying and not bot:buzz(roundi(5.+8.*force))
  carry=0.
  notice_t=0.
  bad_taps=0
- ripples.append([g.p[0],.25,.25,Color("a5ede8"),.50])
+ ripples.append([release_pos,.25,.25,Color("ffc694") if bot else Color("a5ede8"),.50])
 func motion(which,p):
  if left_ui.has(which):
   var cell=hud.hitmap.get(left_ui[which],Rect2())
@@ -1089,6 +1128,9 @@ func announce_event(e):
    callouts.append([q,0.,Color("fff1bd"),"入 槽",.72])
 func settle():
  wait_for_stop=false
+ if duel!=null:
+  duel_settle()
+  return
  if replaying:
   reel_wait=1.05 if reel.is_empty() else .52
   return
@@ -1097,6 +1139,8 @@ func settle():
  else:missed_openings=0
  long_silence=0.
  if g.won:
+  var gold_before=shop.earned()
+  shop.last_gain=0
   record_changed=best[level]==0 or g.turn<best[level]
   if record_changed:best[level]=g.turn
   var former=awards[level]
@@ -1107,6 +1151,7 @@ func settle():
   for item in Trails.marks(level):
    if (former & item.bit)!=item.bit and (awards[level] & item.bit)==item.bit:new_marks.append(item.name)
   if write_progress():
+   shop.last_gain=shop.earned()-gold_before
    checkpoint_run()
    if record_changed or (best[level]==film.size() and not saved_films.has(level)):
     if BestReel.save(level,RULESET,film):saved_films[level]=film.duplicate()
@@ -1170,6 +1215,7 @@ func _process(dt):
   callouts[i][1]+=dt*1.48
   if callouts[i][1]>=1.:callouts.remove_at(i)
  if panel=="play":
+  if duel!=null:duel_update(dt)
   if replaying:advance_replay(dt)
   if g.in_motion:
    carry+=minf(dt,.078)
@@ -1188,4 +1234,235 @@ func _process(dt):
  land.show_frame(g,clampf(carry/P.STEP,0.,1.),dt)
  hud.queue_redraw()
 
+
+
+# 争月 is a session, not a thirteenth story level. The underlying story
+# instance, its film, score + undo stack are never serialized by this mode.
+const Moon=preload("res://MoonMatch.gd")
+var duel=null
+var rival=0
+var parked={}
+var duel_return="play"
+var duel_starter=0
+func duel_menu():
+ if duel!=null or g.in_motion or g.won or replaying or has_draft():return
+ duel_return=panel
+ reset_input()
+ panel="duel_lobby"
+func begin_duel(lead=0,test_mode=false):
+ if duel==null:
+  parked={"game":g,"yaw":yaw,"zoom":zoom,"pivot":pivot,"last":last_shot,"bad":bad_taps,"entered":entered,
+   "guide":guide,"precise":precise,"long":long_silence,"quiet":quiet_motion,"clock":t-open_at}
+ duel_starter=lead
+ duel=Moon.new(rival,lead)
+ if test_mode and lab_enabled():duel.preset(lab_at,lab_score)
+ duel_board()
+func duel_board():
+ reset_input()
+ clear_fx()
+ notice_t=0.
+ bad_taps=0
+ entered=false
+ g=duel.game
+ var which=Moon.THEMES[duel.round_no]
+ theme_music(THEME[which])
+ bg.material.set_shader_parameter("chapter",float(THEME[which]))
+ bg.texture=backdrop(which)
+ land.backdrop_texture=bg.texture
+ land.make(g.board,g)
+ land.set_skin(equipped)
+ land.show_frame(g,1.,1.)
+ center_view()
+ resize()
+ panel="play"
+ hud.queue_redraw()
+func leave_duel():
+ if duel==null:return
+ reset_input()
+ clear_fx()
+ duel=null
+ g=parked.game
+ yaw=parked.yaw
+ zoom=parked.zoom
+ pivot=parked.pivot
+ last_shot=parked.last
+ bad_taps=parked.bad
+ entered=parked.entered
+ guide=parked.guide
+ precise=parked.precise
+ long_silence=parked.long
+ quiet_motion=parked.quiet
+ open_at=t-parked.clock
+ notice_t=0.
+ parked={}
+ theme_music(THEME[level])
+ bg.material.set_shader_parameter("chapter",float(THEME[level]))
+ bg.texture=backdrop(level)
+ land.backdrop_texture=bg.texture
+ land.make(g.board,g)
+ land.set_skin(equipped)
+ land.show_frame(g,1.,1.)
+ resize()
+ panel="play"
+ hud.queue_redraw()
+func duel_back():
+ if panel in ["duel_lab","duel_jump"]:
+  panel="duel_lobby" if panel=="duel_lab" else "duel_lab"
+ elif panel=="duel_lobby":
+  reset_input()
+  panel=duel_return
+ elif panel=="duel_help":
+  reset_input()
+  panel="play"
+ elif panel=="duel_leave":
+  panel="duel_help"
+ elif panel=="duel_score":
+  if duel.round_no==3:leave_duel()
+  else:panel="duel_leave_score"
+ elif panel=="duel_leave_score":panel="duel_score"
+ elif aim.armed or aim.locked or has_draft() or armed_button!="":reset_input()
+ elif moved_view():center_view()
+ else:
+  reset_input()
+  panel="duel_help"
+func duel_click(key):
+ if panel in ["duel_lab","duel_jump"]:
+  lab_click(key)
+  return
+ if panel=="duel_lobby":
+  match key:
+   "duel0","duel1","duel2":rival=int(key.right(1))
+   "duel_play":begin_duel()
+   "duel_lab":
+    if lab_enabled():panel="duel_lab"
+   "duel_back":duel_back()
+  return
+ if duel==null:return
+ if panel=="duel_help":
+  match key:
+   "duel_back":duel_back()
+   "duel_home":panel="duel_leave"
+   "precision":precise=not precise
+   "guide":guide=not guide
+   "reduce":quiet_motion=not quiet_motion
+  return
+ if panel in ["duel_leave","duel_leave_score"]:
+  if key=="duel_quit":leave_duel()
+  elif key=="duel_back":panel="duel_score" if panel=="duel_leave_score" else "play"
+  return
+ if panel=="duel_score":
+  match key:
+   "duel_next":
+    if duel.advance():duel_board()
+   "duel_again":
+    if duel.round_no==3:begin_duel(1-duel_starter,duel.sandbox)
+   "duel_choose":
+    if duel.round_no==3:
+     leave_duel()
+     duel_menu()
+   "duel_home":duel_back()
+  return
+ if panel!="play":return
+ match key:
+  "duel_help":
+   reset_input()
+   panel="duel_help"
+  "center":center_view()
+  "guide":
+   guide=not guide
+   present("球路提示已开" if guide else "球路提示已关",1.)
+  "confirm":
+   if duel.can_shoot() and has_draft():
+    var pending=draft
+    reset_input()
+    start_shot(pending)
+  "withdraw":reset_input()
+func duel_update(dt):
+ match duel.tick(dt):
+  "aim":burst_audio("pluck",.91,-17.)
+  "fire":start_shot(duel.pull,true)
+  "score":
+   reset_input()
+   won_time=t
+   panel="duel_score"
+   burst_audio("seal",1.,-6.)
+func duel_settle():
+ duel.settle()
+ shop.last_gain=shop.finish_duel()
+ notice_t=0.
+ if duel.stage=="reveal":
+  var result=duel.ledger[-1].score
+  for i in 2:
+   var color=Color("aaffff") if i==0 else Color("ffd09b")
+   if result[i]>0:
+    # HUD places its tally on separate sides, including a zero score.
+    ripples.append([g.p[i],.65,.65,color,.94])
+    spray(g.p[i],8+result[i]*3,color,1.84)
+  burst_audio("dock",1. if result[0]>=result[1] else .81,-6.)
+ elif duel.can_shoot():burst_audio("clear",1.18,-10.)
+
+# Only the private export grants access. A normal Android build has no
+# duel_lab feature. Automated desktop checks use isolated profiles.
+var trial={}
+var lab_score=[3,4]
+var lab_at=3
+func lab_enabled():
+ return OS.has_feature("duel_lab") or (OS.has_feature("editor") and OS.get_environment("JADERIVER_TEST_PROFILE")=="isolated")
+func lab_click(key):
+ if not lab_enabled():return
+ if key=="duel_back":
+  duel_back()
+  return
+ if panel=="duel_jump":
+  if key.begins_with("jump_") and key.substr(5).is_valid_int():
+   var id=int(key.substr(5))
+   if id>=0 and id<boards.size():start_trial(id)
+  return
+ if panel!="duel_lab":return
+ match key:
+  "duel_jump":panel="duel_jump"
+  "lab_play":begin_duel(0,true)
+  "duel0","duel1","duel2":rival=int(key.right(1))
+  "arena0","arena1","arena2","arena3":lab_at=int(key.right(1))
+  "blue_more":lab_score[0]+=1
+  "blue_less":lab_score[0]-=1
+  "red_more":lab_score[1]+=1
+  "red_less":lab_score[1]-=1
+ for i in 2:lab_score[i]=clampi(lab_score[i],0,3*lab_at)
+func start_trial(id):
+ if not trial.is_empty() or not lab_enabled() or duel!=null:return
+ for key in ["g","level","targets","best","awards","new_marks","next_badge","unlocked","record_changed","equipped","inspected","encore","film","reel","logbook","saved_films","bad_taps","missed_openings","entered","viewed_demo","tracking","last_shot","recalled","long_silence","yaw","zoom","pivot","guide","precise","assist","travel","left_hand","quiet_motion","sound_on","music_on","vibration"]:
+  trial[key]=get(key)
+ trial.clock=t-open_at
+ trial.reading=hud.large_print
+ best=best.duplicate()
+ awards=awards.duplicate()
+ saved_films={}
+ film=[]
+ reel=[]
+ logbook=[]
+ load_chapter(id)
+func end_trial():
+ if trial.is_empty():return
+ reset_input()
+ clear_fx()
+ for key in trial:
+  if key not in ["clock","reading"]:set(key,trial[key])
+ hud.large_print=trial.reading
+ open_at=t-trial.clock
+ trial={}
+ panel="play"
+ returned_panel="play"
+ queued_level=-1
+ glow_delay=0.
+ notice_t=0.
+ theme_music(THEME[level],true)
+ bg.material.set_shader_parameter("chapter",float(THEME[level]))
+ bg.texture=backdrop(level)
+ land.backdrop_texture=bg.texture
+ land.make(g.board,g)
+ land.set_skin(equipped)
+ land.show_frame(g,1.,1.)
+ resize()
+ hud.queue_redraw()
 

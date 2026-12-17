@@ -11,6 +11,8 @@ uniform vec3 pillar3=vec3(0.,0.,-1.);
 uniform vec3 pillar4=vec3(0.,0.,-1.);
 uniform float scene_style=0.;
 uniform bool encore=false;
+uniform bool moon_table=false;
+uniform vec3 moon_r=vec3(.5,1.05,1.72);
 uniform vec4 dye : source_color = vec4(.87,.90,.86,1.);
 varying vec2 ground;
 void vertex(){ground=(MODEL_MATRIX*vec4(VERTEX,1.)).xz;}
@@ -181,6 +183,36 @@ void fragment(){
    color=mix(color,shadow,mark*.497);
   }
  }
+ if(moon_table){
+  // Inlaid floating lotus. Every zone edge below uses the same three world
+  // radii as the scorer. The petal engraving never changes the hit area.
+  float sd=length(p);
+  float angle=atan(p.y,p.x+.00001);
+  float aa=clamp(fwidth(sd)*.62,.004,.04);
+  vec3 moon_jade=vec3(.051,.301,.324);
+  vec3 bluegreen=vec3(.108,.554,.532);
+  vec3 core=vec3(.997,.628,.217);
+  vec3 brass=vec3(.984,.805,.465);
+  float pearl=1.-smoothstep(0.,.56,sd);
+  float grain=.967+.033*cos(sd*68.+sin(angle*7.));
+  float lotus=cos(angle*8.)*.5+.5;
+  float flare=fine(sd-(1.31+lotus*.245),.014);
+  float lines=fine(sd-1.607,.009)+fine(sd-.964,.008)+fine(sd-.85+lotus*.204,.014);
+  vec3 enamel=mix(moon_jade,bluegreen,(.37+.22*lotus)*smoothstep(1.03,1.72,sd));
+  enamel=mix(enamel,bluegreen,1.-smoothstep(moon_r.y-aa,moon_r.y+aa,sd));
+  enamel=mix(enamel,core+vec3(.0,.193,.31)*pearl,1.-smoothstep(moon_r.x-aa,moon_r.x+aa,sd));
+  enamel*=grain;
+  enamel=mix(enamel,brass,(flare+lines)*.33);
+  enamel=mix(enamel,vec3(.535,.305,.15),.32*fine(sd-.325-lotus*.101,.013));
+  enamel=mix(enamel,vec3(1.,.987,.827),.91*(1.-smoothstep(.158,.18,abs(p.x)+abs(p.y)*.82)));
+  float brim=fine(sd-moon_r.z,.026)+fine(sd-moon_r.y,.022)+fine(sd-moon_r.x,.022);
+  float outline=fine(sd-1.796,.012);
+  float ticks=fine(sd-1.88,.042)*pow(.5+.5*cos(angle*36.),17.);
+  color=mix(color,enamel,1.-smoothstep(moon_r.z-aa,moon_r.z+aa,sd));
+  color=mix(color,vec3(.088,.227,.224),clamp(outline*.8+ticks*.74,0.,1.));
+  color=mix(color,brass,clamp(brim,0.,1.));
+ }
+
  float shade_rails=.333*exp(-max(edge,0.)*6.1);
  float shadow=shade(pillar0)+shade(pillar1)+shade(pillar2)+shade(pillar3)+shade(pillar4)+shade(opening)*.5+shade(opening2)*.5+shade(opening3)*.5;
  color*=1.-min(.48,shadow+shade_rails);

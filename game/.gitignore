@@ -4,3 +4,7 @@ build/
 *.jks
 *.keystore
 .env
+*.pfx
+*.pem
+export_credentials.cfg
+__pycache__/

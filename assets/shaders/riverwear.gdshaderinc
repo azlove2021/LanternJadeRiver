@@ -86,7 +86,7 @@ vec3 river_art(vec2 p, vec3 base, float skin, float aa){
   paint=mix(paint,ice,soft_fill(max(shine,max(a.x+.13,-a.y-.26)),aa));
   float pearl=length(p-vec2(-.017,-.139))-.103;
   paint=mix(paint,ice,soft_fill(pearl,aa));
- }else{
+ }else if(skin<4.5){
   // A koi swims up through two jade ripples. White head, orange back and
   // indigo eye; surface highlights stay outside the silhouette.
   paint=mix(paint,vec3(.019,.314,.597),.58*disk);
@@ -110,6 +110,72 @@ vec3 river_art(vec2 p, vec3 base, float skin, float aa){
   rip=min(rip,max(abs(length(p)-.559)-.018,max(-p.y+.008,p.x+.075)));
   paint=mix(paint,ice,soft_fill(rip,aa)*.88);
   paint=mix(paint,ice,soft_fill(length(p-vec2(.575,.395))-.044,aa));
+ // Three enamel jewels, authored with the same primitives as the five
+ // original inlays. No change to seals, geometry, scoring or collision.
+ }else if(skin<5.5){
+  // 雪鹤: a white crane in front of an indigo mountain pass.
+  paint=mix(base,vec3(.022,.252,.625),.82*disk);
+  float ridge=abs(p.y+.39-.124*sin(7.*p.x)-.028*sin(12.*p.x));
+  paint=mix(paint,vec3(.294,.914,1.),soft_fill(ridge-.019,aa)*disk);
+  vec2 a=p-vec2(-.095,-.027);
+  float wing=willow(a,vec2(-.037,.022),vec2(-.42,.55),.154);
+  wing=min(wing,willow(a,vec2(.045,.024),vec2(-.175,.626),.107));
+  float tail=willow(a,vec2(-.028,-.035),vec2(-.59,-.057),.074);
+  float bird=willow(a,vec2(-.406,-.054),vec2(.243,.034),.137);
+  float neck=thin_path(a,vec2(.08,-.004),vec2(.459,.192),.071,.044);
+  float head=length(a-vec2(.515,.216))-.095;
+  float beak=thin_path(a,vec2(.543,.185),vec2(.783,.122),.039,.007);
+  float f=min(min(wing,bird),min(min(tail,neck),head));
+  paint=mix(paint,night,soft_fill(min(f,beak)-.029,aa));
+  paint=mix(paint,mix(ice,vec3(.47,.795,.96),smoothstep(.144,.53,a.y)),soft_fill(f,aa));
+  paint=mix(paint,gold,soft_fill(beak,aa));
+  paint=mix(paint,gold,soft_fill(length(a-vec2(.50,.286))-.056,aa));
+  paint=mix(paint,night,soft_fill(length(a-vec2(.539,.232))-.022,aa));
+  paint=mix(paint,vec3(.048,.286,.555),soft_fill(willow(a,vec2(-.066,.031),vec2(-.492,-.405),.109)-.021,aa));
+  paint=mix(paint,ice,soft_fill(willow(a,vec2(-.029,.03),vec2(-.44,-.342),.07),aa));
+ }else if(skin<6.5){
+  // 星槎: a celestial lateen sail on the Milky Way.
+  paint=mix(base,vec3(.018,.066,.255),.846*disk);
+  vec2 a=vec2(p.x-.13*p.y,p.y+.04);
+  float sail=max(max(a.y-.43-.95*a.x,-a.x-.527),max(-a.y-.059,-.028+a.x));
+  float jib=max(max(a.y-.379+.827*a.x,-a.y-.055),.041-a.x);
+  float hull=abs(a.y+.133-.41*a.x*a.x)-max(.002,.108-.268*a.x*a.x);
+  hull=max(hull,abs(a.x)-.558);
+  float mast=thin_path(a,vec2(.003,-.19),vec2(.003,.554),.021,.018);
+  paint=mix(paint,gold,soft_fill(min(mast,hull),aa));
+  paint=mix(paint,mix(ice,vec3(.251,.723,.985),smoothstep(-.37,.05,a.x)),soft_fill(sail,aa));
+  paint=mix(paint,ice,soft_fill(jib,aa));
+  float water=thin_path(a,vec2(-.423,-.332),vec2(.458,-.309),.008,.028);
+  water=min(water,thin_path(a,vec2(-.23,-.422),vec2(.263,-.444),.028,.012));
+  paint=mix(paint,vec3(.475,.931,.994),soft_fill(water,aa));
+  vec2 h=abs(p-vec2(.406,.393));
+  float spark=min(max(h.x*.32,h.y),max(h.x,h.y*.32));
+  float stars=min(length(p-vec2(-.537,.185))-.045,length(p-vec2(.62,.198))-.029);
+  paint=mix(paint,gold,soft_fill(min(stars,spark+min(h.x,h.y)*.94-.046),aa));
+ }else{
+  // 流萤: gold-and-opal light over a riverbed. Blue never turns red.
+  paint=mix(base,vec3(.018,.126,.414),.84*disk);
+  vec2 a=vec2(.934*p.x-.357*p.y,.357*p.x+.934*p.y);
+  vec2 b=vec2(abs(a.x),a.y);
+  float wing=willow(b,vec2(.033,.049),vec2(.478,.396),.162);
+  float fin=willow(b,vec2(.065,-.041),vec2(.403,-.266),.113);
+  float body=willow(a,vec2(0.,.248),vec2(0.,-.421),.111);
+  float head=length(a-vec2(0.,.268))-.101;
+  float ant=thin_path(b,vec2(.021,.288),vec2(.153,.464),.023,.007);
+  float reed=willow(b,vec2(.046,-.625),vec2(.687,-.046),.068);
+  float tail=length(a-vec2(.0,-.273));
+  float sparks=min(length(a-vec2(-.533,.052))-.039,length(a-vec2(.571,.213))-.044);
+  sparks=min(sparks,length(a-vec2(-.238,.565))-.036);
+  sparks=min(sparks,length(a-vec2(.363,-.512))-.032);
+  paint=mix(paint,vec3(.096,.814,.78),soft_fill(reed,aa));
+  paint=mix(paint,ice,soft_fill(min(ant,head),aa));
+  paint=mix(paint,vec3(.134,.574,.929),soft_fill(fin,aa));
+  paint=mix(paint,mix(vec3(.085,.749,.998),ice,smoothstep(.07,.307,b.x)),soft_fill(wing,aa));
+  paint=mix(paint,night,soft_fill(body-.023,aa));
+  paint=mix(paint,vec3(.117,.303,.667),soft_fill(body,aa));
+  paint=mix(paint,gold,.46*(1.-smoothstep(.02,.316,tail))+.076*(1.-smoothstep(.02,.15,sparks)));
+  paint=mix(paint,vec3(1.,.91,.34),soft_fill(min(tail-.129,sparks),aa));
+  paint=mix(paint,vec3(1.,1.,.946),soft_fill(tail-.073,aa));
  }
  // A shared crystal varnish gently rolls light across the enamel.
  float varnish=(1.-smoothstep(.015,.196,abs(p.y-.23+p.x*.31)))*.121;

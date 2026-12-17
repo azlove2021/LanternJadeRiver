@@ -30,7 +30,7 @@ var board={}
 var ball_nodes=[]
 var player_skin=0
 func set_skin(index:int):
- player_skin=clampi(index,0,4)
+ player_skin=clampi(index,0,7)
  if not ball_nodes.is_empty() and is_instance_valid(ball_nodes[0]):
   ball_nodes[0].material_override.set_shader_parameter("skin",float(player_skin))
 
@@ -296,8 +296,13 @@ func make(chapter,physics):
  floor_mat.shader=STONE
  floor_mat.set_shader_parameter("limestone",LIMESTONE)
  floor_mat.set_shader_parameter("encore",encore_trim)
- var main=board.goals[0]
- floor_mat.set_shader_parameter("opening",Vector3(main.at.x,main.at.y,main.r-.031))
+ if board.get("moon",false):
+  var radii=preload("res://MoonMatch.gd").RINGS
+  floor_mat.set_shader_parameter("moon_table",true)
+  floor_mat.set_shader_parameter("moon_r",Vector3(radii[0],radii[1],radii[2]))
+ elif not board.goals.is_empty():
+  var main=board.goals[0]
+  floor_mat.set_shader_parameter("opening",Vector3(main.at.x,main.at.y,main.r-.031))
  if chapter.goals.size()>1:
   var next=chapter.goals[1]
   floor_mat.set_shader_parameter("opening2",Vector3(next.at.x,next.at.y,next.r-.031))

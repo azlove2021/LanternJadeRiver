@@ -1,9 +1,9 @@
-# 灯游记 2.1.4 · 分类素材
+# 灯游记 2.2.1 素材索引
 
-[浏览四幅原画、五款珠子和声音表](../ASSETS.md) · [逐文件清单](manifest.csv) · [校验值](SHA256SUMS.txt)
+本目录按沿用的分类展示素材。原图、着色器、字体、音频随 [Godot 源码](../game/) 一并归档；[来源与授权](../game/docs/PROVENANCE.md) 及 [字体许可](fonts/OFL-MaShanZheng.txt) 同时保留。分目录展示品与工程原件逐字节对应，见 [清单](manifest.csv) 和 [SHA-256](SHA256SUMS.txt)。
 
-- 视觉：[画卷](scenes/) · [锦鲤](illustration/) · [石纹](textures/) · [珠子](marbles/) · [图标与启动图](branding/)
-- 声音：[四支配乐](music/) · [十三条音效](sounds/)
-- 制作：[着色器](shaders/) · [字体与许可](fonts/) · [关卡设计图（含解法）](routes/)
+新增金币球皮：
 
-这里是冻结副本。改游戏请到 [原工程](../game/)，改本目录不会影响运行。 
+- [雪鹤](marbles/skin5.png)
+- [星槎](marbles/skin6.png)
+- [流萤](marbles/skin7.png)
